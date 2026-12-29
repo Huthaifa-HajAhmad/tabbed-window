@@ -8,7 +8,8 @@ public sealed record PickerItem(string Id, string Title, string Subtitle, bool I
 
 /// <summary>
 /// Shared lightweight activating searchable popup window used by both the Overflow picker
-/// and "Group with..." hotkey picker. Uses native EDIT and LISTBOX controls on the UI thread.
+/// and "Group with..." hotkey picker. Uses native EDIT and LISTBOX controls on the UI thread
+/// with WS_EX_TOOLWINDOW (keeps the popup off the taskbar and Alt+Tab).
 /// </summary>
 public sealed unsafe class SearchablePickerWindow : IDisposable
 {

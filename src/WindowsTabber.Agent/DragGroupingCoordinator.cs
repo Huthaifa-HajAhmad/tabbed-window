@@ -128,17 +128,24 @@ internal sealed class DragGroupingCoordinator
 
         DropTargetCandidate? candidate = ScanCandidate(x, y, id);
         if (candidate is not { IsRefused: false } target) { return false; }
-        if (!WindowEligibilityInspector.EvaluateEligibility(hwnd, _ownPid, _getExcluded()).IsEligible) { return false; }
+        if (!ResolveDropTarget(target, x, hwnd, out nint anchorHwnd, out int? insertIndex)) { return false; }
+        _attachIncoming(anchorHwnd, hwnd, insertIndex);
+        return true;
+    }
 
-        nint anchorHwnd = target.ExistingGroupId is { } gid
+    private bool ResolveDropTarget(DropTargetCandidate target, int cursorX, nint draggedHwnd, out nint anchorHwnd, out int? insertIndex)
+    {
+        anchorHwnd = 0;
+        insertIndex = null;
+        if (!WindowEligibilityInspector.EvaluateEligibility(draggedHwnd, _ownPid, _getExcluded()).IsEligible) { return false; }
+        anchorHwnd = target.ExistingGroupId is { } gid
             ? _getState().FindGroupById(gid)?.ActiveWindow.Hwnd ?? 0
             : target.Hwnd;
-        if (anchorHwnd == 0 || anchorHwnd == hwnd) { return false; }
-
-        int? insertIndex = target.ExistingGroupId is { } stripGid && _getStrips().TryGetValue(stripGid, out ITabStrip? strip)
-            ? ComputeStripInsertIndex(strip, x, target.TargetBounds, target.TargetDpi)
-            : null;
-        _attachIncoming(anchorHwnd, hwnd, insertIndex);
+        if (anchorHwnd == 0 || anchorHwnd == draggedHwnd) { return false; }
+        if (target.ExistingGroupId is { } stripGid && _getStrips().TryGetValue(stripGid, out ITabStrip? strip))
+        {
+            insertIndex = ComputeStripInsertIndex(strip, cursorX, target.TargetBounds, target.TargetDpi);
+        }
         return true;
     }
 

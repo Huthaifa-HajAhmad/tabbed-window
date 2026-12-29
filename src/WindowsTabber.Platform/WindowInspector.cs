@@ -212,52 +212,6 @@ public static unsafe class WindowInspector
         }
     }
 
-    public static bool IsWindowGroupable(nint hwnd, uint ownPid)
-    {
-        if (!IsWindowAlive(hwnd) || !IsWindowVisible(hwnd))
-        {
-            return false;
-        }
-
-        uint pid = 0;
-        if (PInvoke.GetWindowThreadProcessId((HWND)hwnd, &pid) == 0 || pid == 0 || pid == ownPid)
-        {
-            return false;
-        }
-
-        int style = PInvoke.GetWindowLong((HWND)hwnd, WINDOW_LONG_PTR_INDEX.GWL_STYLE);
-        int exStyle = PInvoke.GetWindowLong((HWND)hwnd, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
-        bool isExcludedStyle = (style & (int)WINDOW_STYLE.WS_CHILD) != 0
-            || (exStyle & (int)WINDOW_EX_STYLE.WS_EX_TOOLWINDOW) != 0
-            || (exStyle & (int)WINDOW_EX_STYLE.WS_EX_TOPMOST) != 0;
-        if (isExcludedStyle)
-        {
-            return false;
-        }
-
-        uint cloaked = 0;
-        HRESULT hr = PInvoke.DwmGetWindowAttribute((HWND)hwnd, DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(uint));
-        if (hr.Succeeded && cloaked != 0)
-        {
-            return false;
-        }
-
-        return !IsWindowElevated(hwnd);
-    }
-
-    public static nint FindGroupableWindowAtPoint(int x, int y, nint excludedHwnd, uint ownPid)
-    {
-        HWND hit = PInvoke.WindowFromPoint(new System.Drawing.Point(x, y));
-        if (hit.IsNull)
-        {
-            return 0;
-        }
-
-        HWND root = PInvoke.GetAncestor(hit, GET_ANCESTOR_FLAGS.GA_ROOT);
-        nint candidate = root.IsNull ? (nint)hit.Value : (nint)root.Value;
-        return candidate != excludedHwnd && IsWindowGroupable(candidate, ownPid) ? candidate : 0;
-    }
-
     public static (uint GdiObjects, uint UserObjects) GetGuiResourceCounts(nint processHandle)
     {
         uint gdi = PInvoke.GetGuiResources((HANDLE)processHandle, GET_GUI_RESOURCES_FLAGS.GR_GDIOBJECTS);

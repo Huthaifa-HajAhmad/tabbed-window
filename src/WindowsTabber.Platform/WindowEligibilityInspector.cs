@@ -42,8 +42,9 @@ public sealed record GroupableWindowInfo(
     PixelRect WorkArea);
 
 /// <summary>
-/// Non-blocking eligibility, modal-dialog, input-state, and Z-order drop-target checks.
+/// Non-blocking eligibility, modal-dialog, input-state, and Z-order (front-to-back window stacking) checks.
 /// Filters by cheap geometry and visibility before opening process tokens.
+/// Skips owned popups (GW_OWNER) and cloaked windows (DWMWA_CLOAKED, hidden by Windows Shell/desktops).
 /// </summary>
 public static unsafe class WindowEligibilityInspector
 {
@@ -156,14 +157,15 @@ public static unsafe class WindowEligibilityInspector
         if (IsCloaked(hwnd)) { return new(false, WindowExclusionReason.Cloaked, null); }
 
         string? procName = TryGetProcessName(hwnd);
-        if (ProcessExclusionMatcher.IsExcluded(procName, excludedProcesses))
-        {
-            return new(false, WindowExclusionReason.ExcludedProcess, procName);
-        }
-
+        // Check privilege isolation first so elevated excluded apps still report Elevated.
         if (WindowInspector.IsWindowElevated(hwnd))
         {
             return new(false, WindowExclusionReason.Elevated, procName);
+        }
+
+        if (ProcessExclusionMatcher.IsExcluded(procName, excludedProcesses))
+        {
+            return new(false, WindowExclusionReason.ExcludedProcess, procName);
         }
 
         return new(true, WindowExclusionReason.None, procName);

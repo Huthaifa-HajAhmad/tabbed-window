@@ -26,27 +26,35 @@ internal sealed class AgentCommandExecutor(
 
     public void Execute(EffectCommand command)
     {
+        if (TryExecuteStripCommand(command)) { return; }
+        ExecuteWindowCommand(command);
+    }
+
+    private bool TryExecuteStripCommand(EffectCommand command)
+    {
         switch (command)
         {
-            case CreateStripCommand c: CreateStrip(c); break;
-            case MoveStripCommand c: MoveStrip(c); break;
-            case UpdateStripTabsCommand c: UpdateStripTabs(c); break;
+            case CreateStripCommand c: CreateStrip(c); return true;
+            case MoveStripCommand c: MoveStrip(c); return true;
+            case UpdateStripTabsCommand c: UpdateStripTabs(c); return true;
             case ShowStripCommand c:
                 if (strips.TryGetValue(c.GroupId, out ITabStrip? s)) { s.SetZOrderAbove(c.AnchorWindow.Hwnd); s.SetVisible(true); }
-                break;
+                return true;
             case RaiseStripCommand c:
                 if (strips.TryGetValue(c.GroupId, out ITabStrip? r)) { r.SetZOrderAbove(c.AnchorWindow.Hwnd); }
-                break;
+                return true;
             case HideStripCommand c:
                 if (strips.TryGetValue(c.GroupId, out ITabStrip? h)) { h.SetVisible(false); }
-                break;
-            case DestroyStripCommand c:
-                if (strips.Remove(c.GroupId, out ITabStrip? dead))
-                {
-                    dead.Dispose();
-                    if (strips.Count == 0) { dispatcher.TrimGraphicsMemory(); }
-                }
-                break;
+                return true;
+            case DestroyStripCommand c: DestroyStrip(c.GroupId); return true;
+            default: return false;
+        }
+    }
+
+    private void ExecuteWindowCommand(EffectCommand command)
+    {
+        switch (command)
+        {
             case MoveWindowCommand c: windows.MoveWindowAsync(c.Target.Hwnd, c.Bounds); break;
             case RestoreForGroupMaximizeCommand c: windows.MoveWindowAsync(c.Target.Hwnd, c.MaximizedBounds); break;
             case StackBehindCommand c:
@@ -56,17 +64,20 @@ internal sealed class AgentCommandExecutor(
                 if (!WindowInspector.IsWindowMinimized(c.Target.Hwnd)) { lifecycle.MarkAgentMinimize(c.Target.Hwnd); }
                 windows.MinimizeInactiveAsync(c.Target.Hwnd);
                 break;
-            case RestoreWindowCommand c:
-                lifecycle.MarkAgentRestore(c.Target.Hwnd);
-                WindowController.ShowNoActivateAsync(c.Target.Hwnd);
-                break;
-            case RestoreInactiveCommand c:
-                lifecycle.MarkAgentRestore(c.Target.Hwnd);
-                RestoreInactive(c);
-                break;
+            case RestoreWindowCommand c: lifecycle.MarkAgentRestore(c.Target.Hwnd); WindowController.ShowNoActivateAsync(c.Target.Hwnd); break;
+            case RestoreInactiveCommand c: lifecycle.MarkAgentRestore(c.Target.Hwnd); RestoreInactive(c); break;
             case ActivateWindowCommand c: ActivateTarget(c.Target); break;
             case ModalBlockedFeedbackCommand c: ShowModalBlockedFeedback(c.GroupId, c.ActiveWindow.Hwnd); break;
             case WriteJournalCommand c: journal.Save(c.Groups); break;
+        }
+    }
+
+    private void DestroyStrip(Guid groupId)
+    {
+        if (strips.Remove(groupId, out ITabStrip? dead))
+        {
+            dead.Dispose();
+            if (strips.Count == 0) { dispatcher.TrimGraphicsMemory(); }
         }
     }
 

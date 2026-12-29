@@ -100,10 +100,7 @@ public sealed class GlobalHotkeyManager : IDisposable
         for (int i = 0; i < parts.Length; i++)
         {
             string token = parts[i].ToUpperInvariant();
-            if (token is "WIN" or "LWIN" or "META") { mods |= ModWin; }
-            else if (token is "ALT" or "MENU") { mods |= ModAlt; }
-            else if (token is "CTRL" or "CONTROL") { mods |= ModControl; }
-            else if (token == "SHIFT") { mods |= ModShift; }
+            if (TryMapModifier(token, out uint modFlag)) { mods |= modFlag; }
             else if (vk == 0 && TryMapVirtualKey(token, out uint mapped)) { vk = mapped; }
             else { return false; }
         }
@@ -111,6 +108,19 @@ public sealed class GlobalHotkeyManager : IDisposable
         if (vk == 0 || (mods & ~ModNoRepeat) == 0 || vk == 0x7B) { return false; } // Reject F12 (debugger-reserved).
         parsed = new ParsedHotkey(mods, vk, text.Trim());
         return true;
+    }
+
+    private static bool TryMapModifier(string token, out uint flag)
+    {
+        flag = token switch
+        {
+            "WIN" or "LWIN" or "META" => ModWin,
+            "ALT" or "MENU" => ModAlt,
+            "CTRL" or "CONTROL" => ModControl,
+            "SHIFT" => ModShift,
+            _ => 0
+        };
+        return flag != 0;
     }
 
     private void RegisterBinding(HotkeyAction action, string? raw)

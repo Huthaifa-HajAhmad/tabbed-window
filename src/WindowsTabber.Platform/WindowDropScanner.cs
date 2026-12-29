@@ -8,8 +8,9 @@ using WindowsTabber.Core;
 namespace WindowsTabber.Platform;
 
 /// <summary>
-/// Enumerates visible top-level windows in Z-order for live Ctrl+drag drop targets
-/// and the "Group with..." picker. Filters by geometry and visibility before opening process tokens.
+/// Enumerates visible top-level windows in Z-order (front-to-back window stacking order)
+/// for live Ctrl+drag drop targets and the "Group with..." picker.
+/// Filters by geometry and visibility before opening process tokens.
 /// </summary>
 public static unsafe class WindowDropScanner
 {
@@ -77,25 +78,33 @@ public static unsafe class WindowDropScanner
         public BOOL Visit(nint hwnd)
         {
             if (hwnd == dragged || hwnd == preview || !WindowInspector.IsWindowVisible(hwnd) || WindowInspector.IsWindowMinimized(hwnd)) { return true; }
-            if (strips.TryGetValue(hwnd, out Guid groupId))
-            {
-                if (WindowInspector.TryGetExtendedFrameBounds(hwnd) is { } stripRect && stripRect.Contains(x, y))
-                {
-                    Result = new DropTargetCandidate(hwnd, groupId, false, WindowExclusionReason.None, stripRect, WindowInspector.GetWindowDpi(hwnd), WindowInspector.GetMonitorWorkArea(hwnd));
-                    return false;
-                }
-                return true;
-            }
+            if (TryHitStrip(hwnd, out bool stopScan)) { return !stopScan; }
             if (WindowEligibilityInspector.IsCloaked(hwnd) || (onDesktop is not null && !onDesktop(hwnd))) { return true; }
             if (ShouldSkipAsNonObstruction(hwnd, ownPid)) { return true; }
-            if (WindowInspector.TryGetExtendedFrameBounds(hwnd) is not { } bounds || bounds.IsEmpty) { return true; }
+            return EvaluateWindowBounds(hwnd);
+        }
 
+        private bool TryHitStrip(nint hwnd, out bool stopScan)
+        {
+            stopScan = false;
+            if (!strips.TryGetValue(hwnd, out Guid groupId)) { return false; }
+            if (WindowInspector.TryGetExtendedFrameBounds(hwnd) is not { } stripRect || !stripRect.Contains(x, y)) { return true; }
+            Result = new DropTargetCandidate(hwnd, groupId, false, WindowExclusionReason.None, stripRect, WindowInspector.GetWindowDpi(hwnd), WindowInspector.GetMonitorWorkArea(hwnd));
+            stopScan = true;
+            return true;
+        }
+
+        private BOOL EvaluateWindowBounds(nint hwnd)
+        {
+            if (WindowInspector.TryGetExtendedFrameBounds(hwnd) is not { } bounds || bounds.IsEmpty) { return true; }
             uint dpi = WindowInspector.GetWindowDpi(hwnd);
             bool inTopZone = StripGeometry.IsDropInTopZone(bounds, x, y, dpi, gapDips);
-            bool inBody = bounds.Contains(x, y);
-            if (!inTopZone && !inBody) { return true; }
-            if (!inTopZone) { return false; } // Opaque window body obstructs anything behind it.
+            if (!inTopZone) { return !bounds.Contains(x, y); } // Opaque window body obstructs anything behind it.
+            return EvaluateTopZoneTarget(hwnd, bounds, dpi);
+        }
 
+        private BOOL EvaluateTopZoneTarget(nint hwnd, PixelRect bounds, uint dpi)
+        {
             WindowEligibilityResult elig = WindowEligibilityInspector.EvaluateEligibility(hwnd, ownPid, excluded);
             if (elig.IsEligible)
             {

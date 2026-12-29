@@ -127,6 +127,7 @@ public sealed unsafe class NativeStripWindow : ITabStrip
 
     private LRESULT HandleMessage(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam)
     {
+        if (TryHandlePointerMessage(msg, lParam)) { return default; }
         switch (msg)
         {
             case WmMouseActivate: return (LRESULT)MaNoActivate;
@@ -135,14 +136,6 @@ public sealed unsafe class NativeStripWindow : ITabStrip
             case WmSettingChange or WmThemeChanged or WmSysColorChange:
                 LastBackdropResult = _renderer.ApplyBackdrop(_hwnd, _requestedTier);
                 return default;
-            case WmMouseMove: HandleMouseMove(lParam); return default;
-            case WmMouseLeave: _trackingLeave = false; _renderer.SetHover(-1, false, false); return default;
-            case WmLButtonDown: HandleLeftDown(lParam); return default;
-            case WmLButtonUp: HandleLeftUp(lParam); return default;
-            case WmMButtonDown: HandleMiddleDown(lParam); return default;
-            case WmMButtonUp: HandleMiddleUp(lParam); return default;
-            case WmLButtonDblClk: MaximizeToggleRequested?.Invoke(); return default;
-            case WmCaptureChanged: HandleCaptureChanged(); return default;
             case WmSize:
                 _widthPx = Math.Max(1, (int)unchecked((short)(lParam.Value & 0xFFFF)));
                 _heightPx = Math.Max(1, (int)unchecked((short)((lParam.Value >> 16) & 0xFFFF)));
@@ -156,6 +149,22 @@ public sealed unsafe class NativeStripWindow : ITabStrip
                 if (!_disposed) { _disposed = true; s_instances.Remove(_hwnd); _automation?.Disconnect(); _renderer?.Dispose(); }
                 return default;
             default: return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
+        }
+    }
+
+    private bool TryHandlePointerMessage(uint msg, LPARAM lParam)
+    {
+        switch (msg)
+        {
+            case WmMouseMove: HandleMouseMove(lParam); return true;
+            case WmMouseLeave: _trackingLeave = false; _renderer.SetHover(-1, false, false); return true;
+            case WmLButtonDown: HandleLeftDown(lParam); return true;
+            case WmLButtonUp: HandleLeftUp(lParam); return true;
+            case WmMButtonDown: HandleMiddleDown(lParam); return true;
+            case WmMButtonUp: HandleMiddleUp(lParam); return true;
+            case WmLButtonDblClk: MaximizeToggleRequested?.Invoke(); return true;
+            case WmCaptureChanged: HandleCaptureChanged(); return true;
+            default: return false;
         }
     }
 

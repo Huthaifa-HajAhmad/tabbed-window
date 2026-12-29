@@ -47,8 +47,8 @@ public sealed class ComApartmentScope : IDisposable
 }
 
 /// <summary>
-/// Native AOT-safe raw COM vtable wrapper for IVirtualDesktopManager.
-/// Never fails hard if Windows disables virtual desktop queries; degrades cleanly.
+/// Native AOT-safe raw COM (Component Object Model) vtable (virtual method table) wrapper for
+/// IVirtualDesktopManager. Never fails hard if Windows disables virtual desktop queries; degrades cleanly.
 /// </summary>
 public sealed unsafe class VirtualDesktopManager : IDisposable
 {

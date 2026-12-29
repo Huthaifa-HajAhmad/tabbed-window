@@ -21,32 +21,14 @@ internal sealed record AgentOptions(
 {
     public static AgentOptions Parse(string[] args)
     {
-        InactiveWindowMode mode = InactiveWindowMode.AlwaysMinimized;
-        BackdropTier backdrop = BackdropTier.SystemTransient;
-        int stripGap = 0;
-        bool modeSpec = false, backdropSpec = false, gapSpec = false;
-        bool demo = false, noTray = false, noHotkeys = false;
-        List<nint> hwnds = [];
-        string? journalPath = null, settingsPath = null, readyFile = null;
-        int exitAfterMs = 0;
-
+        OptionParser parser = new();
         for (int i = 0; i < args.Length; i++)
         {
-            string arg = args[i];
-            if (arg == "--inactive-mode" && i + 1 < args.Length) { mode = ParseMode(args[++i]); modeSpec = true; }
-            else if (arg == "--backdrop" && i + 1 < args.Length) { backdrop = ParseBackdrop(args[++i]); backdropSpec = true; }
-            else if (arg == "--strip-gap" && i + 1 < args.Length && int.TryParse(args[++i], CultureInfo.InvariantCulture, out int gap)) { stripGap = Math.Clamp(gap, 0, StripGeometry.MaxStripGapDips); gapSpec = true; }
-            else if (arg == "--demo") { demo = true; }
-            else if (arg == "--no-tray") { noTray = true; }
-            else if (arg == "--no-hotkeys") { noHotkeys = true; }
-            else if (arg == "--attach-hwnds" && i + 1 < args.Length) { ParseHwnds(args[++i], hwnds); }
-            else if (arg == "--journal-path" && i + 1 < args.Length) { journalPath = args[++i]; }
-            else if (arg == "--settings-path" && i + 1 < args.Length) { settingsPath = args[++i]; }
-            else if (arg == "--ready-file" && i + 1 < args.Length) { readyFile = args[++i]; }
-            else if (arg == "--exit-after-ms" && i + 1 < args.Length && int.TryParse(args[++i], CultureInfo.InvariantCulture, out int ms)) { exitAfterMs = ms; }
+            string? next = i + 1 < args.Length ? args[i + 1] : null;
+            if (parser.ApplyOption(args[i], next)) { i++; }
         }
 
-        return new AgentOptions(mode, modeSpec, backdrop, backdropSpec, stripGap, gapSpec, demo, noTray, noHotkeys, hwnds, journalPath, settingsPath, readyFile, exitAfterMs);
+        return parser.Build();
     }
 
     public AppSettings MergeWith(AppSettings loaded) => loaded with
@@ -55,6 +37,55 @@ internal sealed record AgentOptions(
         BackdropTier = BackdropTierSpecified ? BackdropTier : loaded.BackdropTier,
         StripGapDips = StripGapSpecified ? StripGapDips : loaded.StripGapDips
     };
+
+    private sealed class OptionParser
+    {
+        private InactiveWindowMode _mode = InactiveWindowMode.AlwaysMinimized;
+        private BackdropTier _backdrop = BackdropTier.SystemTransient;
+        private int _stripGap, _exitAfterMs;
+        private bool _modeSpec, _backdropSpec, _gapSpec, _demo, _noTray, _noHotkeys;
+        private readonly List<nint> _hwnds = [];
+        private string? _journalPath, _settingsPath, _readyFile;
+
+        public bool ApplyOption(string arg, string? value)
+        {
+            if (ApplyFlag(arg)) { return false; }
+            return value is not null && ApplyValueOption(arg, value);
+        }
+
+        public AgentOptions Build() => new(
+            _mode, _modeSpec, _backdrop, _backdropSpec, _stripGap, _gapSpec,
+            _demo, _noTray, _noHotkeys, _hwnds, _journalPath, _settingsPath, _readyFile, _exitAfterMs);
+
+        private bool ApplyFlag(string arg)
+        {
+            switch (arg)
+            {
+                case "--demo": _demo = true; return true;
+                case "--no-tray": _noTray = true; return true;
+                case "--no-hotkeys": _noHotkeys = true; return true;
+                default: return false;
+            }
+        }
+
+        private bool ApplyValueOption(string arg, string value)
+        {
+            switch (arg)
+            {
+                case "--inactive-mode": _mode = ParseMode(value); _modeSpec = true; return true;
+                case "--backdrop": _backdrop = ParseBackdrop(value); _backdropSpec = true; return true;
+                case "--strip-gap" when int.TryParse(value, CultureInfo.InvariantCulture, out int gap):
+                    _stripGap = Math.Clamp(gap, 0, StripGeometry.MaxStripGapDips); _gapSpec = true; return true;
+                case "--attach-hwnds": ParseHwnds(value, _hwnds); return true;
+                case "--journal-path": _journalPath = value; return true;
+                case "--settings-path": _settingsPath = value; return true;
+                case "--ready-file": _readyFile = value; return true;
+                case "--exit-after-ms" when int.TryParse(value, CultureInfo.InvariantCulture, out int ms):
+                    _exitAfterMs = ms; return true;
+                default: return false;
+            }
+        }
+    }
 
     private static InactiveWindowMode ParseMode(string value) =>
         value.ToUpperInvariant() switch
