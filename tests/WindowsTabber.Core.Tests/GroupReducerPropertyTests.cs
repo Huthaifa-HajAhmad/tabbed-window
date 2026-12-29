@@ -1,0 +1,91 @@
+using WindowsTabber.Core;
+using Xunit;
+
+namespace WindowsTabber.Core.Tests;
+
+public sealed class GroupReducerPropertyTests
+{
+    private static readonly PixelRect WorkArea = new(0, 0, 1920, 1040);
+    private static readonly WindowIdentity[] Windows =
+    [
+        new(0x201, 2001, 100),
+        new(0x202, 2002, 200),
+        new(0x203, 2003, 300),
+        new(0x204, 2004, 400),
+        new(0x205, 2005, 500)
+    ];
+
+    [Theory]
+    [InlineData(InactiveWindowMode.Stacked)]
+    [InlineData(InactiveWindowMode.StackedMinimizeOnDrag)]
+    [InlineData(InactiveWindowMode.AlwaysMinimized)]
+    public void RandomEventSequences_PreserveAllGroupInvariants(InactiveWindowMode mode)
+    {
+        Random rng = new(42 + (int)mode);
+        AppState state = AppState.Create(mode);
+
+        for (int step = 0; step < 600; step++)
+        {
+            WindowEvent next = NextRandomEvent(rng, state, step);
+            state = GroupReducer.Reduce(state, next).State;
+            AssertInvariants(state);
+        }
+    }
+
+    private static WindowEvent NextRandomEvent(Random rng, AppState state, int step)
+    {
+        WindowIdentity a = Windows[rng.Next(Windows.Length)];
+        WindowIdentity b = Windows[rng.Next(Windows.Length)];
+        PixelRect rect = new(100 + rng.Next(400), 80 + rng.Next(200), 900 + rng.Next(300), 700 + rng.Next(200));
+
+        return (rng.Next(13)) switch
+        {
+            0 => new GroupWindowsRequested(new(a, $"Win {step}", rect, 96, WorkArea), new(b, $"Win {step}B", rect, 96, WorkArea)),
+            1 when state.Groups.Count > 0 => new SwitchTabRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a),
+            2 => new WindowActivated(a),
+            3 when state.Groups.Count > 0 => new TabActivationFailed(state.Groups[rng.Next(state.Groups.Count)].Id, a),
+            4 => new DragStarted(a),
+            5 => new DragEnded(a, rect, 96, WorkArea),
+            6 => new WindowBoundsChanged(a, rect, 96, WorkArea),
+            7 when state.Groups.Count > 0 => new DetachTabRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a),
+            8 when state.Groups.Count > 0 => new ToggleGroupMaximizeRequested(state.Groups[rng.Next(state.Groups.Count)].Id, WorkArea, 96),
+            9 => new FullscreenChanged(a, rng.Next(2) == 0),
+            10 => new TitleChanged(a, $"Title {step}"),
+            11 => new InactiveModeChanged((InactiveWindowMode)rng.Next(3)),
+            _ => new WindowDestroyed(a)
+        };
+    }
+
+    private static void AssertInvariants(AppState state)
+    {
+        HashSet<WindowIdentity> seenWindows = [];
+        HashSet<Guid> seenGroupIds = [];
+
+        foreach (TabGroup group in state.Groups)
+        {
+            Assert.True(seenGroupIds.Add(group.Id), "Duplicate group ID detected.");
+            Assert.True(group.Members.Count >= 2, "Group must dissolve when fewer than 2 members remain.");
+            Assert.Contains(group.Members, m => m.Identity == group.ActiveWindow);
+            Assert.False(group.ActiveMember.IsMinimized, "Active tab must never remain minimized.");
+
+            if (group.PendingActiveWindow is { } pending)
+            {
+                Assert.Contains(group.Members, m => m.Identity == pending);
+            }
+
+            if (group.DisplayMode == GroupDisplayMode.GroupMaximized)
+            {
+                Assert.NotNull(group.SavedRestoreRect);
+            }
+            else if (group.DisplayMode == GroupDisplayMode.Normal)
+            {
+                Assert.Null(group.SavedRestoreRect);
+            }
+
+            foreach (TabMember member in group.Members)
+            {
+                Assert.True(seenWindows.Add(member.Identity), "Window belongs to more than one group.");
+            }
+        }
+    }
+}

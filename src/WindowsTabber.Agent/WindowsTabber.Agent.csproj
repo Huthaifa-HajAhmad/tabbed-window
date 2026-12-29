@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\WindowsTabber.Core\WindowsTabber.Core.csproj" />
+    <ProjectReference Include="..\WindowsTabber.Platform\WindowsTabber.Platform.csproj" />
+    <ProjectReference Include="..\WindowsTabber.Strip\WindowsTabber.Strip.csproj" />
+  </ItemGroup>
+</Project>

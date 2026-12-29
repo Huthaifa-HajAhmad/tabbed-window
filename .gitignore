@@ -1,0 +1,17 @@
+# Build outputs
+bin/
+obj/
+publish/
+artifacts/
+TestResults/
+
+# Visual Studio / IDE files
+.vs/
+.vscode/
+*.user
+*.suo
+*.cache
+
+# Logs and temporary files
+*.log
+*.tmp
