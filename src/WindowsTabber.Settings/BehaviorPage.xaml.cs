@@ -46,6 +46,8 @@ public sealed partial class BehaviorPage : Page
             HkOverflow.Text = s.Hotkeys.ShowOverflow;
             HkDetach.Text = s.Hotkeys.DetachTab;
             HkUngroup.Text = s.Hotkeys.UngroupGroup;
+            SelectByTag(UpdatePolicyCombo, s.UpdatePolicy.ToString());
+            StartWithWindowsToggle.IsOn = _controller.StartWithWindows;
             PauseButton.Content = _controller.AgentStatus?.IsPaused == true ? "Resume New Grouping" : "Pause New Grouping";
         }
         finally { _loading = false; }
@@ -73,6 +75,13 @@ public sealed partial class BehaviorPage : Page
     }
 
     private async void OnTogglePauseClick(object sender, RoutedEventArgs e) { if (_controller is not null) { await _controller.TogglePauseAsync(); } }
+    private async void OnStartWithWindowsToggled(object sender, RoutedEventArgs e) { if (!_loading && _controller is not null) { await _controller.SetStartupStateAsync(StartWithWindowsToggle.IsOn); } }
+    private async void OnUpdatePolicyChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || _controller is null) { return; }
+        UpdateCheckPolicy policy = Enum.TryParse((UpdatePolicyCombo.SelectedItem as ComboBoxItem)?.Tag as string, out UpdateCheckPolicy p) ? p : UpdateCheckPolicy.Manual;
+        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { UpdatePolicy = policy });
+    }
     private async void OnReloadClick(object sender, RoutedEventArgs e) { if (_controller is not null) { await _controller.ReloadAsync(); } }
     private async void OnUngroupAllClick(object sender, RoutedEventArgs e) { if (_controller is not null) { await _controller.UngroupAllAsync(); } }
     private void OnOpenJsonClick(object sender, RoutedEventArgs e) => _controller?.OpenSettingsJson();

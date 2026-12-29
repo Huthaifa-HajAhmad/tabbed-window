@@ -18,7 +18,8 @@ public enum TrayCommand
     OpenSettings = 6,
     OpenSettingsJson = 7,
     ReloadSettings = 8,
-    Exit = 9
+    ExportDiagnostics = 9,
+    Exit = 10
 }
 
 /// <summary>
@@ -30,7 +31,7 @@ public enum TrayCommand
 public sealed unsafe class SystemTrayHost : IDisposable
 {
     private const string ClassName = "WindowsTabber.TrayHost";
-    private const uint WmNull = 0x0000, WmDestroy = 0x0002, WmHotKey = 0x0312, WmAppTray = 0x8000 + 42, WmAppIpc = 0x8000 + 43;
+    private const uint WmNull = 0x0000, WmClose = 0x0010, WmDestroy = 0x0002, WmHotKey = 0x0312, WmAppTray = 0x8000 + 42, WmAppIpc = 0x8000 + 43;
     private const uint NimAdd = 0, NimModify = 1, NimDelete = 2, NimSetVersion = 4;
     private const uint NifMessage = 0x01, NifIcon = 0x02, NifTip = 0x04;
     private const uint NotifyIconVersion4 = 4, IconId = 1;
@@ -168,6 +169,7 @@ public sealed unsafe class SystemTrayHost : IDisposable
             _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettings, "Settings…");
             _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettingsJson, "Open settings.json");
             _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.ReloadSettings, "Reload settings");
+            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.ExportDiagnostics, "Export diagnostics bundle…");
             _ = AppendMenuW(menu, MfSeparator, 0, null);
             _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.Exit, "Exit");
 
@@ -248,6 +250,7 @@ public sealed unsafe class SystemTrayHost : IDisposable
                 if (ev is WmLButtonUp or WmRButtonUp or WmContextMenu or NinSelect or NinKeySelect) { self.ShowContextMenu(); return 0; }
             }
             if (s_taskbarCreatedMsg != 0 && msg == s_taskbarCreatedMsg && self._wantsTrayIcon) { self.AddOrRestoreTrayIcon(); return 0; }
+            if (msg == WmClose) { self._onCommand(TrayCommand.Exit); return 0; }
             if (msg == WmDestroy) { s_instances.Remove(hwnd); return 0; }
             return DefWindowProcW(hwnd, msg, wParam, lParam);
         }

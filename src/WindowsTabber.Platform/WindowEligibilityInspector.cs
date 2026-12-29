@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Dwm;
@@ -50,6 +51,16 @@ public sealed record GroupableWindowInfo(
 public static unsafe class WindowEligibilityInspector
 {
     private const int VkControl = 0x11, VkMenu = 0x12, VkEscape = 0x1B, VkLButton = 0x01, VkRButton = 0x02;
+    private static readonly HashSet<string> ShellInfrastructureClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Progman",
+        "WorkerW",
+        "Shell_TrayWnd",
+        "Shell_SecondaryTrayWnd",
+        "Windows.UI.Core.CoreWindow",
+        "ForegroundStaging",
+        "ApplicationManager_DesktopShellWindow"
+    };
 
     public static bool IsHung(nint hwnd) => hwnd != 0 && PInvoke.IsHungAppWindow((HWND)hwnd);
     public static bool IsMaximized(nint hwnd) => hwnd != 0 && PInvoke.IsZoomed((HWND)hwnd);
@@ -155,7 +166,11 @@ public static unsafe class WindowEligibilityInspector
         if (pid == ownPid) { return new(false, WindowExclusionReason.OwnProcess, null); }
         if (HasExcludedStyle(hwnd)) { return new(false, WindowExclusionReason.ChildOrSpecialStyle, null); }
         if (!PInvoke.GetWindow((HWND)hwnd, GET_WINDOW_CMD.GW_OWNER).IsNull) { return new(false, WindowExclusionReason.OwnedWindow, null); }
-        if (IsCloaked(hwnd)) { return new(false, WindowExclusionReason.Cloaked, null); }
+        if (IsCloaked(hwnd) || IsShellInfrastructureClass(hwnd)) { return new(false, WindowExclusionReason.Cloaked, null); }
+        if (WindowInspector.TryGetExtendedFrameBounds(hwnd) is { } frame && (frame.Width <= 0 || frame.Height <= 0))
+        {
+            return new(false, WindowExclusionReason.InvalidOrHidden, null);
+        }
 
         string? procName = TryGetProcessName(hwnd);
         // Check privilege isolation first so elevated excluded apps still report Elevated.
@@ -178,6 +193,19 @@ public static unsafe class WindowEligibilityInspector
         HRESULT hr = PInvoke.DwmGetWindowAttribute((HWND)hwnd, DWMWINDOWATTRIBUTE.DWMWA_CLOAKED, &cloaked, sizeof(uint));
         return hr.Succeeded && cloaked != 0;
     }
+
+    public static bool IsShellInfrastructureClass(nint hwnd)
+    {
+        char[] buf = new char[128];
+        fixed (char* ptr = buf)
+        {
+            int len = GetClassNameW(hwnd, ptr, buf.Length);
+            return len > 0 && ShellInfrastructureClasses.Contains(new string(ptr, 0, len));
+        }
+    }
+
+    [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    private static extern int GetClassNameW(nint hWnd, char* lpClassName, int nMaxCount);
 
     private static bool HasExcludedStyle(nint hwnd)
     {

@@ -52,6 +52,31 @@ internal static unsafe class UiaNativeMethods
     [DllImport("oleaut32.dll", ExactSpelling = true)]
     public static extern int SafeArrayDestroy(nint psa);
 
+    [DllImport("uiautomationcore.dll", ExactSpelling = true)]
+    public static extern int UiaRaiseNotificationEvent(
+        nint provider,
+        int notificationKind,
+        int notificationProcessing,
+        nint displayStringBstr,
+        nint activityIdBstr);
+
+    public static void RaiseActionNotice(nint providerSimplePtr, string message)
+    {
+        if (providerSimplePtr == 0 || string.IsNullOrWhiteSpace(message)) { return; }
+        nint textBstr = Marshal.StringToBSTR(message);
+        nint activityBstr = Marshal.StringToBSTR("WindowsTabber.StripNotice");
+        try
+        {
+            // NotificationKind_ActionCompleted = 2, NotificationProcessing_MostRecent = 3
+            _ = UiaRaiseNotificationEvent(providerSimplePtr, 2, 3, textBstr, activityBstr);
+        }
+        finally
+        {
+            Marshal.FreeBSTR(activityBstr);
+            Marshal.FreeBSTR(textBstr);
+        }
+    }
+
     public static nint CreateRuntimeIdSafeArray(int itemId, int subId)
     {
         nint psa = SafeArrayCreateVector(VtI4, 0, 3);

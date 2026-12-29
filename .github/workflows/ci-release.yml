@@ -1,0 +1,91 @@
+name: CI & Release
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (SemVer, without leading v)"
+        required: false
+        default: "1.0.0"
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Build solution (Release, warnings as errors)
+        shell: pwsh
+        run: dotnet build WindowsTabber.sln -c Release --nologo
+
+      - name: Run Core unit & property tests
+        shell: pwsh
+        run: dotnet test tests/WindowsTabber.Core.Tests/WindowsTabber.Core.Tests.csproj -c Release --no-build --nologo
+
+      - name: Verify Native AOT publish (Agent)
+        shell: pwsh
+        run: |
+          $vsInstaller = "C:\Program Files (x86)\Microsoft Visual Studio\Installer"
+          if (Test-Path $vsInstaller) { $env:PATH = "$vsInstaller;$env:PATH" }
+          dotnet publish src/WindowsTabber.Agent/WindowsTabber.Agent.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/aot-ci --nologo
+
+  package-release:
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    needs: build-and-test
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Ensure Inno Setup 6 is installed
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc.exe -ErrorAction SilentlyContinue) -and -not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+
+      - name: Build, test, sign (if configured), and package release
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          WT_SIGN_CERT_PFX_BASE64: ${{ secrets.WT_SIGN_CERT_PFX_BASE64 }}
+          WT_SIGN_CERT_PASSWORD: ${{ secrets.WT_SIGN_CERT_PASSWORD }}
+          WT_SIGN_THUMBPRINT: ${{ secrets.WT_SIGN_THUMBPRINT }}
+          WT_TRUSTED_SIGNING_METADATA: ${{ secrets.WT_TRUSTED_SIGNING_METADATA }}
+          WT_TRUSTED_SIGNING_DLIB: ${{ secrets.WT_TRUSTED_SIGNING_DLIB }}
+        run: |
+          $ver = $env:INPUT_VERSION
+          if ([string]::IsNullOrWhiteSpace($ver)) {
+            $ver = $env:REF_NAME.TrimStart('v')
+          }
+          $signFlag = if ($env:WT_SIGN_CERT_PFX_BASE64 -or $env:WT_SIGN_THUMBPRINT -or $env:WT_TRUSTED_SIGNING_METADATA) { @("-Sign", "-RequireSigning") } else { @() }
+          .\scripts\build-release.ps1 -Version $ver -SkipTests -SkipSmokeTest @signFlag
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-tabber-release
+          path: |
+            artifacts/release/*.exe
+            artifacts/release/*.zip
+            artifacts/release/SHA256SUMS.txt
+            artifacts/release/update-manifest.json

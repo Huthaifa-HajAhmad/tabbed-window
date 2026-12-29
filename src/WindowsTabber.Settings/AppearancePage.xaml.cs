@@ -132,25 +132,36 @@ public sealed partial class AppearancePage : Page, IDisposable
 
     private void UpdatePreview(AppSettings s)
     {
-        bool dark = ActualTheme == ElementTheme.Dark;
-        byte alpha = (byte)Math.Clamp((int)Math.Round(70 + (1.85 * s.TintOpacityPercent)), 0, 255);
-        PreviewBackdrop.Background = new SolidColorBrush(dark ? Color.FromArgb(alpha, 32, 32, 36) : Color.FromArgb(alpha, 235, 235, 240));
-        PreviewActiveTab.Background = new SolidColorBrush(dark ? Color.FromArgb(225, 58, 58, 64) : Color.FromArgb(230, 255, 255, 255));
-        PreviewActiveTab.BorderBrush = new SolidColorBrush(dark ? Color.FromArgb(32, 255, 255, 255) : Color.FromArgb(24, 0, 0, 0));
-        PreviewActiveText.Foreground = new SolidColorBrush(dark ? Color.FromArgb(255, 247, 247, 251) : Color.FromArgb(255, 24, 24, 27));
+        bool highContrast = new Windows.UI.ViewManagement.AccessibilitySettings().HighContrast;
+        if (highContrast)
+        {
+            PreviewBackdrop.Background = (Brush)Application.Current.Resources["SystemColorWindowColorBrush"];
+            PreviewActiveTab.Background = (Brush)Application.Current.Resources["SystemColorHighlightColorBrush"];
+            PreviewActiveTab.BorderBrush = (Brush)Application.Current.Resources["SystemColorHighlightTextColorBrush"];
+            PreviewActiveText.Foreground = (Brush)Application.Current.Resources["SystemColorHighlightTextColorBrush"];
+            Brush hcText = (Brush)Application.Current.Resources["SystemColorWindowTextColorBrush"];
+            PreviewAccentDot.Fill = hcText; PreviewRuleDot.Fill = hcText; PreviewUnderline.Background = hcText;
+        }
+        else
+        {
+            bool dark = ActualTheme == ElementTheme.Dark;
+            byte alpha = (byte)Math.Clamp((int)Math.Round(70 + (1.85 * s.TintOpacityPercent)), 0, 255);
+            PreviewBackdrop.Background = new SolidColorBrush(dark ? Color.FromArgb(alpha, 32, 32, 36) : Color.FromArgb(alpha, 235, 235, 240));
+            PreviewActiveTab.Background = new SolidColorBrush(dark ? Color.FromArgb(225, 58, 58, 64) : Color.FromArgb(230, 255, 255, 255));
+            PreviewActiveTab.BorderBrush = new SolidColorBrush(dark ? Color.FromArgb(32, 255, 255, 255) : Color.FromArgb(24, 0, 0, 0));
+            PreviewActiveText.Foreground = new SolidColorBrush(dark ? Color.FromArgb(255, 247, 247, 251) : Color.FromArgb(255, 24, 24, 27));
+            Color accent = TabColorValidator.TryParseRgb(s.AccentColorHex, out byte r, out byte g, out byte b)
+                ? Color.FromArgb(255, r, g, b)
+                : Color.FromArgb(255, 124, 58, 237);
+            SolidColorBrush accentBrush = new(accent);
+            PreviewAccentDot.Fill = accentBrush; PreviewRuleDot.Fill = accentBrush; PreviewUnderline.Background = accentBrush;
+        }
+
         PreviewBackdrop.Height = s.TabStyle == TabStripStyle.Compact ? 34 : 44;
         PreviewActiveTab.Height = s.TabStyle == TabStripStyle.Compact ? 24 : 28;
         PreviewPinned.Height = PreviewActiveTab.Height;
         PreviewUnderline.Visibility = s.TabStyle == TabStripStyle.Underlined ? Visibility.Visible : Visibility.Collapsed;
         PreviewActiveTab.BorderThickness = s.TabStyle == TabStripStyle.Underlined ? new Thickness(0) : new Thickness(1);
-
-        Color accent = TabColorValidator.TryParseRgb(s.AccentColorHex, out byte r, out byte g, out byte b)
-            ? Color.FromArgb(255, r, g, b)
-            : Color.FromArgb(255, 124, 58, 237);
-        SolidColorBrush accentBrush = new(accent);
-        PreviewAccentDot.Fill = accentBrush;
-        PreviewRuleDot.Fill = accentBrush;
-        PreviewUnderline.Background = accentBrush;
         PreviewCaption.Text = $"{s.BackdropTier} · {s.TabStyle} ({StripGeometry.GetStripHeightDips(s.TabStyle)} DIP) · {s.TintOpacityPercent}% tint · {s.StripGapDips} DIP gap";
     }
 

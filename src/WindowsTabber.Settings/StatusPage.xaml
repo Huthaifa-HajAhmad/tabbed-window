@@ -9,7 +9,33 @@
         <Button Content="Refresh" Click="OnRefreshClick" />
       </StackPanel>
       <TextBlock x:Name="SummaryText" Opacity="0.85" TextWrapping="Wrap" />
+      <TextBlock x:Name="CrashText" Opacity="0.75" TextWrapping="Wrap" FontSize="12" />
       <StackPanel x:Name="WarningsPanel" Spacing="4" />
+
+      <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="16">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Updates" Style="{ThemeResource SubtitleTextBlockStyle}" />
+          <TextBlock Text="Checks GitHub Releases over HTTPS only. Downloads fail closed unless both SHA-256 and Authenticode signatures match." TextWrapping="Wrap" Opacity="0.8" FontSize="12" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Check for Updates" Click="OnCheckUpdatesClick" AutomationProperties.Name="Check for Windows Tabber updates" />
+          </StackPanel>
+          <TextBlock x:Name="UpdateStatusText" Opacity="0.85" TextWrapping="Wrap" FontSize="12" />
+        </StackPanel>
+      </Border>
+
+      <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="16">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Diagnostics &amp; Privacy" Style="{ThemeResource SubtitleTextBlockStyle}" />
+          <TextBlock Text="Zero telemetry or automatic uploads. Exported bundles stay local and redact window titles and profile paths by default." TextWrapping="Wrap" Opacity="0.8" FontSize="12" />
+          <CheckBox x:Name="IncludeTitlesCheckBox" Content="Include active window titles (off by default)" IsChecked="False" AutomationProperties.Name="Include active window titles in diagnostics bundle" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Export Diagnostics Bundle (.zip)" Style="{ThemeResource AccentButtonStyle}" Click="OnExportDiagnosticsClick" />
+            <Button Content="Open Diagnostics Folder" Click="OnOpenDiagnosticsFolderClick" />
+          </StackPanel>
+          <TextBlock x:Name="DiagnosticsStatusText" Opacity="0.85" TextWrapping="Wrap" FontSize="12" />
+        </StackPanel>
+      </Border>
+
       <StackPanel x:Name="GroupsPanel" Spacing="12" />
     </StackPanel>
   </ScrollViewer>

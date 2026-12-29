@@ -75,7 +75,9 @@ internal static class AgentHostV1Bridge
             groups.Add(new ActiveGroupSummary(group.Id, group.DisplayMode, tabs));
         }
 
-        return new AgentStatusSnapshot(Environment.ProcessId, host.IsPaused, groups.Count, settings, warnings, groups);
+        return new AgentStatusSnapshot(
+            Environment.ProcessId, host.IsPaused, groups.Count, settings, warnings, groups,
+            AppVersionInfo.CurrentVersion, new StartupRegistration().IsEnabled());
     }
 
     public static string? LocateSettingsExecutable()

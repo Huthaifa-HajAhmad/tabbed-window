@@ -54,7 +54,8 @@ internal sealed class AgentRuntimeController : IDisposable
         _ipcHandler = new AgentIpcHandler(
             _tray.PostIpcWake, _host, _settingsStore, _workspaces,
             () => AgentHostV1Bridge.BuildStatusSnapshot(_host, _settings, AllWarnings()),
-            ApplyLiveSettings, ReloadSettings, DisableAutoGroupRule);
+            ApplyLiveSettings, ReloadSettings, DisableAutoGroupRule,
+            includeTitles => AgentReleaseBridge.ExportDiagnostics(_host, _settings, AllWarnings(), new DiagnosticsExportOptions(includeTitles)));
         if (enableIpc) { _ipcServer = new AgentIpcServer(pipeName ?? AgentIpcProtocol.GetDefaultPipeName(), _ipcHandler.HandleAsync); }
         if (_hotkeysEnabled) { _hotkeys.ApplyConfig(_settings.Hotkeys); }
         SyncTrayAndHotkeys();
@@ -63,7 +64,17 @@ internal sealed class AgentRuntimeController : IDisposable
     public bool PreTranslateKey(uint message, nuint wParam) =>
         _prompt.PreTranslateKey(message, wParam) || _picker.PreTranslateKey(message, wParam);
 
-    public void Tick() { _ipcHandler.DrainOnUiThread(); _workspaces.Tick(); }
+    public void Tick()
+    {
+        _ipcHandler.DrainOnUiThread();
+        _workspaces.Tick();
+        AgentReleaseBridge.MaybeRunDailyUpdateCheck(_settings);
+        if (AgentReleaseBridge.ConsumePendingUpdateNotice() is { } notice)
+        {
+            _settingsWarnings = [.. _settingsWarnings.Where(w => !w.StartsWith("Update ", StringComparison.Ordinal)), notice];
+            SyncTrayAndHotkeys();
+        }
+    }
 
     public void ReloadSettings()
     {
@@ -114,6 +125,7 @@ internal sealed class AgentRuntimeController : IDisposable
             case TrayCommand.OpenSettings: OpenSettingsApp(); break;
             case TrayCommand.OpenSettingsJson: OpenSettingsFile(); break;
             case TrayCommand.ReloadSettings: ReloadSettings(); break;
+            case TrayCommand.ExportDiagnostics: ExportDiagnosticsFromUi(); break;
             case TrayCommand.Exit: _requestExit(); break;
         }
     }
@@ -146,7 +158,7 @@ internal sealed class AgentRuntimeController : IDisposable
             _host, activeGroup, _workspaces.Store.LoadOrDefault().Document, ShowGroupWithPicker,
             (g, id) => PromptRenameTab(g.Id, id), PromptSaveWorkspace,
             _ => OpenSettingsApp("workspaces"), (gid, id, _) => _host.UndoAutoGroup(gid, id, disableRule: true),
-            () => OpenSettingsApp(), ReloadSettings);
+            () => OpenSettingsApp(), ReloadSettings, ExportDiagnosticsFromUi);
 
         PixelRect anchor = activeGroup?.ActiveMember.Bounds ?? WindowInspector.TryGetExtendedFrameBounds(prevFg) ?? new PixelRect(260, 200, 900, 600);
         uint dpi = WindowInspector.GetWindowDpi(prevFg);
@@ -240,6 +252,18 @@ internal sealed class AgentRuntimeController : IDisposable
     {
         _settingsStore.EnsureFileExists(_settings);
         if (!AgentHostV1Bridge.TryLaunchSettings(PipeName, _settingsStore.FilePath, WorkspacesPath, page)) { OpenSettingsFile(); }
+    }
+
+    private void ExportDiagnosticsFromUi()
+    {
+        try
+        {
+            string zip = AgentReleaseBridge.ExportDiagnostics(_host, _settings, AllWarnings(), new DiagnosticsExportOptions(IncludeWindowTitles: false));
+            if (_host.State.Groups.Count > 0 && _host.Strips.TryGetValue(_host.State.Groups[0].Id, out ITabStrip? s)) { s.ShowNotice("Diagnostics bundle exported locally", 2200); }
+            string? dir = Path.GetDirectoryName(zip);
+            if (!string.IsNullOrEmpty(dir)) { _ = ShellExecuteW(0, "open", dir, null, null, 1); }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _settingsWarnings = [.. _settingsWarnings, $"Diagnostics export failed: {ex.Message}"]; SyncTrayAndHotkeys(); }
     }
 
     private void OpenSettingsFile() { _settingsStore.EnsureFileExists(_settings); _ = ShellExecuteW(0, "open", _settingsStore.FilePath, null, null, 1); }

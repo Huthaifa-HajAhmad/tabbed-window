@@ -56,7 +56,8 @@ public sealed record AppSettings(
     string? AccentColorHex = null,
     bool HoverPreviewsEnabled = true,
     bool AutoGroupingEnabled = false,
-    IReadOnlyList<AutoGroupingRule>? AutoGroupingRules = null)
+    IReadOnlyList<AutoGroupingRule>? AutoGroupingRules = null,
+    UpdateCheckPolicy UpdatePolicy = UpdateCheckPolicy.Manual)
 {
     public const int CurrentVersion = 2;
 
@@ -73,7 +74,8 @@ public sealed record AppSettings(
         AccentColorHex: null,
         HoverPreviewsEnabled: true,
         AutoGroupingEnabled: false,
-        AutoGroupingRules: []);
+        AutoGroupingRules: [],
+        UpdatePolicy: UpdateCheckPolicy.Manual);
 }
 
 public sealed record SettingsValidationResult(AppSettings Settings, IReadOnlyList<string> Warnings);
@@ -111,11 +113,19 @@ public static class AppSettingsValidator
         int tintOpacity = ValidateTintOpacity(raw.TintOpacityPercent, warnings);
         string? accentHex = ValidateAccentHex(raw.AccentColorHex, warnings);
         IReadOnlyList<AutoGroupingRule> rules = ValidateRules(raw.AutoGroupingRules, warnings);
+        UpdateCheckPolicy updatePolicy = ValidateUpdatePolicy(raw.UpdatePolicy, warnings);
 
         AppSettings clean = new(
             AppSettings.CurrentVersion, mode, tier, gap, modifier, excluded, hotkeys,
-            tabStyle, tintOpacity, accentHex, raw.HoverPreviewsEnabled, raw.AutoGroupingEnabled, rules);
+            tabStyle, tintOpacity, accentHex, raw.HoverPreviewsEnabled, raw.AutoGroupingEnabled, rules, updatePolicy);
         return new SettingsValidationResult(clean, warnings);
+    }
+
+    private static UpdateCheckPolicy ValidateUpdatePolicy(UpdateCheckPolicy value, List<string> warnings)
+    {
+        if (Enum.IsDefined(value)) { return value; }
+        warnings.Add($"Invalid updatePolicy '{value}'; fell back to Manual.");
+        return UpdateCheckPolicy.Manual;
     }
 
     private static InactiveWindowMode ValidateInactiveMode(InactiveWindowMode value, List<string> warnings)

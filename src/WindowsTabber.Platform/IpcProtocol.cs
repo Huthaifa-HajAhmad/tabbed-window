@@ -28,7 +28,8 @@ internal sealed class IntPtrJsonConverter : JsonConverter<nint>
         typeof(JsonStringEnumConverter<GroupingModifier>),
         typeof(JsonStringEnumConverter<TabStripStyle>),
         typeof(JsonStringEnumConverter<GroupDisplayMode>),
-        typeof(JsonStringEnumConverter<WorkspaceRestoreEntryStatus>)
+        typeof(JsonStringEnumConverter<WorkspaceRestoreEntryStatus>),
+        typeof(JsonStringEnumConverter<UpdateCheckPolicy>)
     ])]
 [JsonSerializable(typeof(IpcRequest))]
 [JsonSerializable(typeof(IpcResponse))]

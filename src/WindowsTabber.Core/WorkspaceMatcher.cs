@@ -104,6 +104,12 @@ public static class WorkspaceMatcher
                 index, entry, WorkspaceRestoreEntryStatus.MissingUnavailable, null, false, "Excluded by settings");
         }
 
+        if (string.Equals(ProcessExclusionMatcher.NormalizeEntry(entry.ProcessName), "applicationframehost.exe", StringComparison.OrdinalIgnoreCase))
+        {
+            return new WorkspaceRestoreEntryPlan(
+                index, entry, WorkspaceRestoreEntryStatus.MissingUnavailable, null, false, "UWP / Store app — open manually to reattach");
+        }
+
         if (!string.IsNullOrWhiteSpace(entry.ExecutablePath)
             && entry.ExecutablePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
             && executableExists(entry.ExecutablePath))

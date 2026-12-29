@@ -18,6 +18,8 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
     private static readonly Dictionary<nint, InlineTextPromptWindow> s_instances = [];
     private static bool s_classRegistered;
 
+    private readonly StripTheme _theme = new();
+    private readonly nint _darkBrush = SearchablePickerNative.CreateSolidBrush(SearchablePickerNative.DarkBgColorRef);
     private nint _hwnd, _labelHwnd, _editHwnd, _font, _priorFg;
     private uint _cachedDpi;
     private Action<string>? _onCommit;
@@ -43,6 +45,8 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
         _onCommit = onCommit;
         _priorFg = priorForeground;
         _canRestoreFg = canRestoreForeground;
+        _theme.Refresh();
+        SearchablePickerNative.ApplySystemChrome(_hwnd, _theme.IsLight, _theme.IsHighContrast);
 
         int w = DpiScale.DipToPixels(WidthDip, safeDpi);
         int pad = DpiScale.DipToPixels(PadDip, safeDpi);
@@ -110,6 +114,7 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
         Hide(restoreFocus: false);
         if (_hwnd != 0) { s_instances.Remove(_hwnd); _ = DestroyWindow(_hwnd); _hwnd = 0; }
         if (_font != 0) { _ = DeleteObject(_font); _font = 0; }
+        if (_darkBrush != 0) { _ = DeleteObject(_darkBrush); }
     }
 
     private void EnsureCreated(uint dpi)
@@ -122,7 +127,7 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
             if (_hwnd == 0) { throw new InvalidOperationException("Failed to create inline prompt window."); }
             s_instances[_hwnd] = this;
             _labelHwnd = CreateWindowExW(0, "STATIC", string.Empty, 0x50000000u, 10, 10, 300, 20, _hwnd, 0, inst, 0);
-            _editHwnd = CreateWindowExW(0x00000200u, "EDIT", string.Empty, 0x50000080u, 10, 36, 300, 30, _hwnd, 0, inst, 0);
+            _editHwnd = CreateWindowExW(0x00000200u, "EDIT", string.Empty, 0x50010080u, 10, 36, 300, 30, _hwnd, 0, inst, 0);
         }
 
         if (_cachedDpi != dpi)
@@ -177,6 +182,7 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
         try
         {
             if (!s_instances.TryGetValue(hwnd, out InlineTextPromptWindow? self)) { return DefWindowProcW(hwnd, msg, wParam, lParam); }
+            if (SearchablePickerNative.TryHandleDarkModeColor(msg, wParam, hwnd, !self._theme.IsHighContrast && !self._theme.IsLight, self._darkBrush, out nint darkRes)) { return darkRes; }
             if (msg == WmActivate && (int)(wParam & 0xFFFF) == WaInactive && !self._closing) { self.Hide(restoreFocus: false); return 0; }
             if (msg == WmDestroy) { s_instances.Remove(hwnd); return 0; }
             return DefWindowProcW(hwnd, msg, wParam, lParam);

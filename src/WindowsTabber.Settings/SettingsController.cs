@@ -12,6 +12,8 @@ public sealed class SettingsController
 {
     private readonly SettingsStore _settingsStore;
     private readonly WorkspaceStore _workspaceStore;
+    private readonly StartupRegistration _startup = new();
+    private readonly CrashLogStore _crashLogs = new();
     private readonly AgentIpcClient _ipc;
     private readonly bool _hasExplicitPipe;
 
@@ -19,6 +21,11 @@ public sealed class SettingsController
     public WorkspaceDocument Workspaces { get; private set; } = WorkspaceDocument.Empty;
     public AgentStatusSnapshot? AgentStatus { get; private set; }
     public bool IsConnected { get; private set; }
+    public bool StartWithWindows { get; private set; }
+    public static string AppVersion => AppVersionInfo.CurrentVersion;
+    public string? LastCrashSummary { get; private set; }
+    public UpdateCheckResult? LastUpdateCheck { get; private set; }
+    public string? LastDiagnosticsZipPath { get; private set; }
     public IReadOnlyList<string> Warnings { get; private set; } = [];
     public string? LastError { get; private set; }
     public string SettingsFilePath => _settingsStore.FilePath;
@@ -41,6 +48,8 @@ public sealed class SettingsController
         CurrentSettings = local.Settings;
         Workspaces = wsLocal.Document;
         Warnings = [.. local.Warnings, .. wsLocal.Warnings];
+        StartWithWindows = _startup.IsEnabled();
+        LastCrashSummary = _crashLogs.TryGetLatestSummary();
         LastError = null;
 
         IpcResponse statusReply = await _ipc.SendAsync(new IpcRequest(IpcActions.GetStatus), timeoutMs: 1200);
@@ -49,6 +58,7 @@ public sealed class SettingsController
             IsConnected = true;
             AgentStatus = status;
             CurrentSettings = status.EffectiveSettings;
+            StartWithWindows = status.StartWithWindows;
             Warnings = [.. status.Warnings, .. wsLocal.Warnings];
         }
         else
@@ -144,6 +154,75 @@ public sealed class SettingsController
 
         Workspaces = _workspaceStore.Delete(workspaceId);
         StateChanged?.Invoke();
+    }
+
+    public async Task SetStartupStateAsync(bool enabled)
+    {
+        if (IsConnected)
+        {
+            IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.SetStartupState, Flag: enabled));
+            if (reply.Ok && reply.StartupEnabled is { } actual) { StartWithWindows = actual; LastError = null; StateChanged?.Invoke(); return; }
+        }
+        try
+        {
+            string agentExe = Path.Combine(AppContext.BaseDirectory, "WindowsTabber.Agent.exe");
+            if (enabled && !File.Exists(agentExe))
+            {
+                StartWithWindows = _startup.IsEnabled();
+                LastError = "Could not locate WindowsTabber.Agent.exe next to Settings; start the agent or use the installed copy.";
+                StateChanged?.Invoke();
+                return;
+            }
+
+            _startup.SetEnabled(enabled, enabled ? agentExe : null);
+            StartWithWindows = _startup.IsEnabled();
+            LastError = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileNotFoundException)
+        {
+            LastError = $"Could not update Start with Windows: {ex.Message}";
+        }
+        StateChanged?.Invoke();
+    }
+
+    public async Task CheckForUpdatesAsync()
+    {
+        if (IsConnected)
+        {
+            IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.CheckForUpdates), timeoutMs: 18000);
+            if (reply.UpdateCheck is { } check) { LastUpdateCheck = check; LastError = reply.Ok ? null : reply.Error; StateChanged?.Invoke(); return; }
+        }
+        using UpdateChecker checker = new();
+        LastUpdateCheck = await checker.CheckAsync(AppVersionInfo.CurrentVersion, AppVersionInfo.CurrentOsBuild);
+        LastError = LastUpdateCheck.Succeeded ? null : LastUpdateCheck.Message;
+        StateChanged?.Invoke();
+    }
+
+    public async Task ExportDiagnosticsAsync(bool includeWindowTitles)
+    {
+        if (IsConnected)
+        {
+            IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.ExportDiagnostics, Flag: includeWindowTitles), timeoutMs: 8000);
+            if (reply.Ok && !string.IsNullOrWhiteSpace(reply.DiagnosticsZipPath)) { LastDiagnosticsZipPath = reply.DiagnosticsZipPath; LastError = null; StateChanged?.Invoke(); return; }
+        }
+        try
+        {
+            DiagnosticsSummary summary = new(
+                DateTimeOffset.UtcNow, AppVersionInfo.CurrentVersion, Environment.OSVersion.VersionString,
+                AppVersionInfo.CurrentOsBuild, Environment.ProcessorCount, false, _startup.IsEnabled(),
+                includeWindowTitles, MonitorLayoutInspector.GetMonitors(), Warnings, _crashLogs.TryGetLatestSummary());
+            LastDiagnosticsZipPath = DiagnosticsBundleExporter.Export(
+                summary, CurrentSettings, [], new RecoveryJournal(), _crashLogs, new DiagnosticsExportOptions(includeWindowTitles));
+            LastError = null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { LastError = $"Could not export diagnostics bundle: {ex.Message}"; }
+        StateChanged?.Invoke();
+    }
+
+    public static void OpenDiagnosticsFolder()
+    {
+        Directory.CreateDirectory(DiagnosticsBundleExporter.DefaultOutputDirectory);
+        using Process? p = Process.Start(new ProcessStartInfo(DiagnosticsBundleExporter.DefaultOutputDirectory) { UseShellExecute = true });
     }
 
     public void OpenSettingsJson()

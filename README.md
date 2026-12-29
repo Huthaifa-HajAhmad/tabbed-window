@@ -6,15 +6,13 @@ A native-feeling Windows 11 window-tabbing utility built on synchronized indepen
 
 ## Status
 
-**Phase 2 — V1 (WinUI 3 Settings, Styles & Workspaces) Complete.** Builds on Phase 1 MVP (`AlwaysMinimized` Mode C, Tier 1 Live Glass with High Contrast / transparency-off fallback, default exclusions for `explorer.exe`, `WindowsTerminal.exe`, and `Notepad.exe` with browsers allowed, live `Ctrl`+drag ghost strip, overflow picker, icons, virtual desktops, WARP, and tray controls) with:
-- On-demand unpackaged WinUI 3 Settings app (`WindowsTabber.Settings`, zero idle RAM when closed) connected over a same-user secured local named pipe (`%LOCALAPPDATA%\WindowsTabber\settings.json` v2 with silent v1 migration).
-- Pill (36 DIP), Underlined (36 DIP), and Compact (30 DIP) tab styles, tint opacity slider, strip gap (`0..12 DIP`), global and per-tab `#RRGGBB` accents, custom tab rename, and pinned icon-only tabs.
-- Non-blocking DWM thumbnail hover previews (`DwmRegisterThumbnail`) with automatic card fallback.
-- Opt-in auto-grouping rules (off by default) with rule badges, undo & disable, and visual process-exclusion editor.
-- Saved named workspaces (`%LOCALAPPDATA%\WindowsTabber\workspaces.json`) with restore preview checkboxes and safe non-elevated app launching.
-- Searchable `Win+Alt+Space` command palette unifying tabs, actions, workspaces, and Settings.
+**Phase 3 — Public Release, Installer, Auto-Updates & Compatibility Matrix.** Built on Phase 2 V1 (`AlwaysMinimized` Mode C, Tier 1 Live Glass with High Contrast / transparency-off fallback, default exclusions for `explorer.exe`, `WindowsTerminal.exe`, and `Notepad.exe` with browsers allowed, live `Ctrl`+drag ghost strip, overflow picker, icons, virtual desktops, WARP, tray controls, WinUI 3 Settings app, Pill/Underlined/Compact styles, DWM hover previews, opt-in auto-grouping rules, saved workspaces, and `Win+Alt+Space` command palette) with:
+- Per-user **Inno Setup 6** installer (`%LOCALAPPDATA%\Programs\WindowsTabber`, zero UAC, unchecked Start-with-Windows option, interactive user-data prompt on uninstall) plus portable `.zip` and reproducible `scripts/build-release.ps1` / GitHub Actions workflow.
+- **Authenticode & fail-closed auto-updater:** HTTPS GitHub Releases manifest check (manual only by default), streaming SHA-256 + `WinVerifyTrust` leaf-signer verification, and staged side-by-side swap with automatic rollback on failed live IPC health check.
+- **Local privacy-first diagnostics:** Zero telemetry, local redacted crash logs with best-effort window restoration, and one-click **Export Diagnostics Bundle (.zip)** (window titles and profile paths redacted by default).
+- **Accessibility & real-app compatibility:** Full UIA strip tree including `OverflowButtonProvider` (`IInvokeProvider`), `AutomationId`, `IsOffscreen`, and notification events; keyboard-navigable picker with screen-reader labels; explicit accessible names across all 5 WinUI 3 Settings pages; verified compatibility matrix ([docs/compatibility-matrix.md](docs/compatibility-matrix.md)).
 
-See [docs/architecture.md](docs/architecture.md) for locked design decisions, [AGENTS.md](AGENTS.md) for repository rules, and [docs/progress.md](docs/progress.md) for current progress.
+See [docs/user-guide.md](docs/user-guide.md) for end-user instructions, [docs/compatibility-matrix.md](docs/compatibility-matrix.md) for app compatibility, [docs/release-checklist.md](docs/release-checklist.md) for release sign-off, [docs/architecture.md](docs/architecture.md) for design decisions, and [docs/progress.md](docs/progress.md) for current progress.
 
 ## Prerequisites
 

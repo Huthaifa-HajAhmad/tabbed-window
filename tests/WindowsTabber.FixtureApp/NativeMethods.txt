@@ -3,6 +3,8 @@ CreateWindowEx
 DefWindowProc
 DestroyWindow
 ShowWindow
+SetWindowPos
+SET_WINDOW_POS_FLAGS
 UpdateWindow
 GetMessage
 TranslateMessage

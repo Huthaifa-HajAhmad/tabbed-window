@@ -54,6 +54,8 @@ internal static unsafe class Program
         }
 
         PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_SHOW);
+        // Ensure visibility even when launched under an inherited STARTF_USESHOWWINDOW = SW_HIDE.
+        PInvoke.SetWindowPos(hwnd, HWND.Null, 0, 0, 0, 0, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW);
         PInvoke.UpdateWindow(hwnd);
         WriteReadyFile((nint)hwnd.Value);
 

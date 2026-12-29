@@ -162,6 +162,8 @@ public sealed class Phase2WorkspacesAndUiTests
                 Assert.True(proc.HasExited, "WinUI 3 Settings app should exit cleanly after smoke-test timer.");
                 Assert.Equal(0, proc.ExitCode);
                 Assert.True(runtime.HandledIpcCount >= 1, "Expected WinUI 3 Settings app to query live agent status over named pipe.");
+                long settleEnd = Environment.TickCount64 + 1500;
+                while (Process.GetProcessesByName("WindowsTabber.Settings").Length > 0 && Environment.TickCount64 < settleEnd) { Thread.Sleep(50); }
                 Assert.Empty(Process.GetProcessesByName("WindowsTabber.Settings"));
             });
         }

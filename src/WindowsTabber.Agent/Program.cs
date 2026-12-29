@@ -33,50 +33,86 @@ internal static class Program
     {
         using ComApartmentScope com = new();
         AgentOptions options = AgentOptions.Parse(args);
+        if (options.PrintVersion) { Console.WriteLine(AppVersionInfo.CurrentVersion); return 0; }
+
         SettingsStore settingsStore = new(options.SettingsPath);
         SettingsLoadResult loaded = settingsStore.LoadOrDefault();
         AppSettings effective = options.MergeWith(loaded.Settings);
 
+        if (options.ExportDiagnostics)
+        {
+            string zip = AgentReleaseBridge.ExportDiagnostics(null, effective, loaded.Warnings, new DiagnosticsExportOptions(options.IncludeWindowTitles), options.DiagnosticsOutputPath);
+            Console.WriteLine(zip);
+            return 0;
+        }
+        if (options.CheckUpdates)
+        {
+            UpdateCheckResult check = AgentReleaseBridge.CheckForUpdatesAsync().GetAwaiter().GetResult();
+            Console.WriteLine(check.Message ?? (check.UpdateAvailable ? check.LatestVersion : "Up to date."));
+            return check.Succeeded ? 0 : 1;
+        }
+
+        bool useSingleInstance = !options.NoSingleInstance && !options.DemoMode && options.AttachHwnds.Count == 0 && string.IsNullOrWhiteSpace(options.PipeName);
+        bool createdNew = true;
+        using Mutex? instanceMutex = useSingleInstance
+            ? new Mutex(initiallyOwned: true, @"Local\WindowsTabber.Agent.SingleInstance", out createdNew)
+            : null;
+        if (useSingleInstance && !createdNew)
+        {
+            Console.WriteLine("WindowsTabber.Agent is already running for this user.");
+            return 0;
+        }
+
         bool stopRequested = false;
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; stopRequested = true; };
 
-        List<Process> demoChildren = [];
-        DemoStageWindow? stage = null;
-        StripVisualOptions visualOptions = new(
-            effective.BackdropTier, effective.TabStyle, effective.TintOpacityPercent,
-            effective.AccentColorHex, effective.HoverPreviewsEnabled);
-        using AgentHost host = new(
-            effective.InactiveMode,
-            effective.BackdropTier,
-            options.JournalPath,
-            effective.StripGapDips,
-            effective.ExcludedProcesses,
-            effective.GroupingModifier,
-            visualOptions: visualOptions,
-            autoGroupingEnabled: effective.AutoGroupingEnabled,
-            autoGroupingRules: effective.AutoGroupingRules);
-        using AgentRuntimeController runtime = new(
-            host, settingsStore, effective, loaded.Warnings,
-            enableTray: !options.NoTray && !options.DemoMode,
-            enableHotkeys: !options.NoHotkeys && !options.DemoMode,
-            requestExit: () => stopRequested = true,
-            enableIpc: !options.DemoMode || !string.IsNullOrWhiteSpace(options.PipeName),
-            pipeName: options.PipeName,
-            workspacesPath: options.WorkspacesPath);
-
-        if (options.DemoMode) { stage = StartDemoWindows(host, demoChildren, effective.InactiveMode, effective.BackdropTier); }
-        else if (options.AttachHwnds.Count >= 2)
+        try
         {
-            for (int i = 0; i + 1 < options.AttachHwnds.Count; i += 2) { host.AttachPair(options.AttachHwnds[i], options.AttachHwnds[i + 1]); }
+            List<Process> demoChildren = [];
+            DemoStageWindow? stage = null;
+            StripVisualOptions visualOptions = new(
+                effective.BackdropTier, effective.TabStyle, effective.TintOpacityPercent,
+                effective.AccentColorHex, effective.HoverPreviewsEnabled);
+            using AgentHost host = new(
+                effective.InactiveMode,
+                effective.BackdropTier,
+                options.JournalPath,
+                effective.StripGapDips,
+                effective.ExcludedProcesses,
+                effective.GroupingModifier,
+                visualOptions: visualOptions,
+                autoGroupingEnabled: effective.AutoGroupingEnabled,
+                autoGroupingRules: effective.AutoGroupingRules);
+            AgentReleaseBridge.RegisterCrashHandlers(() => host.State);
+            using AgentRuntimeController runtime = new(
+                host, settingsStore, effective, loaded.Warnings,
+                enableTray: !options.NoTray && !options.DemoMode,
+                enableHotkeys: !options.NoHotkeys && !options.DemoMode,
+                requestExit: () => stopRequested = true,
+                enableIpc: !options.DemoMode || !string.IsNullOrWhiteSpace(options.PipeName),
+                pipeName: options.PipeName,
+                workspacesPath: options.WorkspacesPath);
+
+            if (options.DemoMode) { stage = StartDemoWindows(host, demoChildren, effective.InactiveMode, effective.BackdropTier); }
+            else if (options.AttachHwnds.Count >= 2)
+            {
+                for (int i = 0; i + 1 < options.AttachHwnds.Count; i += 2) { host.AttachPair(options.AttachHwnds[i], options.AttachHwnds[i + 1]); }
+            }
+            else { host.RecoverFromJournal(); }
+
+            WriteReadyFile(options.ReadyFilePath, host);
+            Console.WriteLine($"WindowsTabber.Agent running (mode={effective.InactiveMode}, backdrop={effective.BackdropTier}, gap={effective.StripGapDips}DIP, groups={host.State.Groups.Count}).");
+
+            try { RunMessageLoop(host, runtime, options.ExitAfterMs, () => stopRequested, () => stopRequested = true); }
+            finally { AgentReleaseBridge.ClearActiveStateProvider(); stage?.Dispose(); StopDemoChildren(demoChildren); }
+            return 0;
         }
-        else { host.RecoverFromJournal(); }
-
-        WriteReadyFile(options.ReadyFilePath, host);
-        Console.WriteLine($"WindowsTabber.Agent running (mode={effective.InactiveMode}, backdrop={effective.BackdropTier}, gap={effective.StripGapDips}DIP, groups={host.State.Groups.Count}).");
-
-        try { RunMessageLoop(host, runtime, options.ExitAfterMs, () => stopRequested, () => stopRequested = true); }
-        finally { stage?.Dispose(); StopDemoChildren(demoChildren); }
-        return 0;
+        catch (Exception ex)
+        {
+            AgentReleaseBridge.HandleCrash(ex, "Program.Main");
+            Console.Error.WriteLine($"WindowsTabber.Agent crashed: {ex.Message}");
+            return 1;
+        }
     }
 
     private static void RunMessageLoop(AgentHost host, AgentRuntimeController runtime, int exitAfterMs, Func<bool> isStopped, Action requestStop)

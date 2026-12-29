@@ -19,6 +19,9 @@ internal sealed class AgentIpcHandler
     private readonly Action<AppSettings> _applySettings;
     private readonly Action _reloadSettings;
     private readonly Action<Guid> _disableRule;
+    private readonly Func<bool, string> _exportDiagnostics;
+    private readonly StartupRegistration _startup;
+    private readonly Func<CancellationToken, Task<UpdateCheckResult>> _checkUpdates;
 
     public int HandledCount { get; private set; }
 
@@ -30,7 +33,10 @@ internal sealed class AgentIpcHandler
         Func<AgentStatusSnapshot> getStatus,
         Action<AppSettings> applySettings,
         Action reloadSettings,
-        Action<Guid> disableRule)
+        Action<Guid> disableRule,
+        Func<bool, string>? exportDiagnostics = null,
+        StartupRegistration? startup = null,
+        Func<CancellationToken, Task<UpdateCheckResult>>? checkUpdates = null)
     {
         _wakeUiThread = wakeUiThread;
         _host = host;
@@ -40,15 +46,29 @@ internal sealed class AgentIpcHandler
         _applySettings = applySettings;
         _reloadSettings = reloadSettings;
         _disableRule = disableRule;
+        _exportDiagnostics = exportDiagnostics ?? (_ => string.Empty);
+        _startup = startup ?? new StartupRegistration();
+        _checkUpdates = checkUpdates ?? AgentReleaseBridge.CheckForUpdatesAsync;
     }
 
     public Task<IpcResponse> HandleAsync(IpcRequest request, CancellationToken ct)
     {
         if (ct.IsCancellationRequested) { return Task.FromCanceled<IpcResponse>(ct); }
+        if (request.Action == IpcActions.CheckForUpdates)
+        {
+            return HandleCheckForUpdatesAsync(ct);
+        }
+
         TaskCompletionSource<IpcResponse> tcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
         _queue.Enqueue((request, tcs, ct));
         _wakeUiThread();
         return tcs.Task.WaitAsync(ct);
+    }
+
+    private async Task<IpcResponse> HandleCheckForUpdatesAsync(CancellationToken ct)
+    {
+        UpdateCheckResult check = await _checkUpdates(ct).WaitAsync(ct).ConfigureAwait(false);
+        return new IpcResponse(check.Succeeded, check.Succeeded ? null : check.Message, UpdateCheck: check);
     }
 
     public void DrainOnUiThread()
@@ -76,6 +96,7 @@ internal sealed class AgentIpcHandler
     private IpcResponse ExecuteOnUiThread(IpcRequest req) => req.Action switch
     {
         IpcActions.Ping => new IpcResponse(true, Status: _getStatus()),
+        IpcActions.HealthCheck => new IpcResponse(true, Status: _getStatus()),
         IpcActions.GetStatus => new IpcResponse(true, Status: _getStatus()),
         IpcActions.ApplySettings => HandleApplySettings(req.Settings),
         IpcActions.ReloadSettings => HandleReload(),
@@ -88,8 +109,25 @@ internal sealed class AgentIpcHandler
         IpcActions.RestoreWorkspace => HandleRestoreWorkspace(req.TargetId, req.LaunchEntryIndices),
         IpcActions.DeleteWorkspace => HandleDeleteWorkspace(req.TargetId),
         IpcActions.DisableAutoGroupRule => HandleDisableRule(req.TargetId),
+        IpcActions.ExportDiagnostics => HandleExportDiagnostics(req.Flag ?? false),
+        IpcActions.GetStartupState => new IpcResponse(true, StartupEnabled: _startup.IsEnabled()),
+        IpcActions.SetStartupState => HandleSetStartup(req.Flag ?? false),
         _ => new IpcResponse(false, $"Unsupported IPC action '{req.Action}'.")
     };
+
+    private IpcResponse HandleExportDiagnostics(bool includeWindowTitles)
+    {
+        string path = _exportDiagnostics(includeWindowTitles);
+        return string.IsNullOrWhiteSpace(path)
+            ? new IpcResponse(false, "Diagnostics export is not available.")
+            : new IpcResponse(true, DiagnosticsZipPath: path);
+    }
+
+    private IpcResponse HandleSetStartup(bool enabled)
+    {
+        _startup.SetEnabled(enabled);
+        return new IpcResponse(true, StartupEnabled: _startup.IsEnabled());
+    }
 
     private IpcResponse HandleApplySettings(AppSettings? raw)
     {

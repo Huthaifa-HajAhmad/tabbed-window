@@ -19,7 +19,13 @@ internal sealed record AgentOptions(
     string? ReadyFilePath,
     int ExitAfterMs,
     string? PipeName = null,
-    string? WorkspacesPath = null)
+    string? WorkspacesPath = null,
+    bool PrintVersion = false,
+    bool ExportDiagnostics = false,
+    string? DiagnosticsOutputPath = null,
+    bool IncludeWindowTitles = false,
+    bool CheckUpdates = false,
+    bool NoSingleInstance = false)
 {
     public static AgentOptions Parse(string[] args)
     {
@@ -46,18 +52,26 @@ internal sealed record AgentOptions(
         private BackdropTier _backdrop = BackdropTier.SystemTransient;
         private int _stripGap, _exitAfterMs;
         private bool _modeSpec, _backdropSpec, _gapSpec, _demo, _noTray, _noHotkeys;
+        private bool _printVersion, _exportDiag, _includeTitles, _checkUpdates, _noSingleInstance;
         private readonly List<nint> _hwnds = [];
-        private string? _journalPath, _settingsPath, _readyFile, _pipeName, _workspacesPath;
+        private string? _journalPath, _settingsPath, _readyFile, _pipeName, _workspacesPath, _diagPath;
 
         public bool ApplyOption(string arg, string? value)
         {
+            if (arg == "--export-diagnostics")
+            {
+                _exportDiag = true;
+                if (value is not null && !value.StartsWith("--", StringComparison.Ordinal)) { _diagPath = value; return true; }
+                return false;
+            }
             if (ApplyFlag(arg)) { return false; }
             return value is not null && ApplyValueOption(arg, value);
         }
 
         public AgentOptions Build() => new(
             _mode, _modeSpec, _backdrop, _backdropSpec, _stripGap, _gapSpec,
-            _demo, _noTray, _noHotkeys, _hwnds, _journalPath, _settingsPath, _readyFile, _exitAfterMs, _pipeName, _workspacesPath);
+            _demo, _noTray, _noHotkeys, _hwnds, _journalPath, _settingsPath, _readyFile, _exitAfterMs, _pipeName, _workspacesPath,
+            _printVersion, _exportDiag, _diagPath, _includeTitles, _checkUpdates, _noSingleInstance);
 
         private bool ApplyFlag(string arg)
         {
@@ -66,6 +80,10 @@ internal sealed record AgentOptions(
                 case "--demo": _demo = true; return true;
                 case "--no-tray": _noTray = true; return true;
                 case "--no-hotkeys": _noHotkeys = true; return true;
+                case "--version": _printVersion = true; return true;
+                case "--include-window-titles": _includeTitles = true; return true;
+                case "--check-updates": _checkUpdates = true; return true;
+                case "--no-single-instance": _noSingleInstance = true; return true;
                 default: return false;
             }
         }

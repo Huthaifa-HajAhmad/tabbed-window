@@ -7,9 +7,19 @@ using WindowsTabber.Core;
 
 namespace WindowsTabber.Strip;
 
+internal sealed record StripAutomationCallbacks(
+    Func<int, PixelRect> GetTabScreenRect,
+    Func<int, PixelRect> GetCloseScreenRect,
+    Func<PixelRect> GetOverflowScreenRect,
+    Func<int> GetOverflowCount,
+    Action<WindowIdentity> OnSelect,
+    Action<WindowIdentity> OnClose,
+    Action OnOverflow);
+
 /// <summary>
 /// Provides the bounded UI Automation tree for a tab strip:
-/// Root (Tab) -> TabItem children (ISelectionItemProvider) -> Close Button child (IInvokeProvider).
+/// Root (Tab) -> TabItem children (ISelectionItemProvider) -> Close Button (IInvokeProvider),
+/// plus an optional Overflow Button (IInvokeProvider) when tabs exceed the strip width.
 /// </summary>
 internal sealed unsafe partial class StripAutomationHost
 {
@@ -21,36 +31,32 @@ internal sealed unsafe partial class StripAutomationHost
     internal static readonly Guid IidInvoke = new("54fcb24b-e18e-47a2-b4d3-eccbe77599a2");
 
     private readonly nint _hwnd;
-    private readonly Func<int, PixelRect> _getTabScreenRect;
-    private readonly Func<int, PixelRect> _getCloseScreenRect;
-    private readonly Action<WindowIdentity> _onSelect;
-    private readonly Action<WindowIdentity> _onClose;
+    private readonly StripAutomationCallbacks _callbacks;
     private readonly StripRootProvider _root;
+    private readonly OverflowButtonProvider _overflowButton;
     private TabStripViewModel _viewModel = new(Guid.Empty, [], false);
     private List<TabItemProvider> _tabs = [];
     private bool _uiaExposed;
 
     internal StripRootProvider Root => _root;
+    internal OverflowButtonProvider OverflowButton => _overflowButton;
     internal IReadOnlyList<TabItemProvider> Tabs => _tabs;
     internal TabStripViewModel ViewModel => _viewModel;
-    internal Action<WindowIdentity> OnSelect => _onSelect;
-    internal Action<WindowIdentity> OnClose => _onClose;
-    internal PixelRect GetTabScreenRect(int index) => _getTabScreenRect(index);
-    internal PixelRect GetCloseScreenRect(int index) => _getCloseScreenRect(index);
+    internal bool HasOverflow => _callbacks.GetOverflowCount() > 0 && !_callbacks.GetOverflowScreenRect().IsEmpty;
+    internal int OverflowCount => _callbacks.GetOverflowCount();
+    internal Action<WindowIdentity> OnSelect => _callbacks.OnSelect;
+    internal Action<WindowIdentity> OnClose => _callbacks.OnClose;
+    internal Action OnOverflow => _callbacks.OnOverflow;
+    internal PixelRect GetTabScreenRect(int index) => _callbacks.GetTabScreenRect(index);
+    internal PixelRect GetCloseScreenRect(int index) => _callbacks.GetCloseScreenRect(index);
+    internal PixelRect GetOverflowScreenRect() => _callbacks.GetOverflowScreenRect();
 
-    public StripAutomationHost(
-        nint hwnd,
-        Func<int, PixelRect> getTabScreenRect,
-        Func<int, PixelRect> getCloseScreenRect,
-        Action<WindowIdentity> onSelect,
-        Action<WindowIdentity> onClose)
+    public StripAutomationHost(nint hwnd, StripAutomationCallbacks callbacks)
     {
         _hwnd = hwnd;
-        _getTabScreenRect = getTabScreenRect;
-        _getCloseScreenRect = getCloseScreenRect;
-        _onSelect = onSelect;
-        _onClose = onClose;
+        _callbacks = callbacks;
         _root = new StripRootProvider(this);
+        _overflowButton = new OverflowButtonProvider(this);
     }
 
     public void UpdateModel(TabStripViewModel model)
@@ -69,6 +75,7 @@ internal sealed unsafe partial class StripAutomationHost
         }
 
         DisconnectTabs();
+        DisconnectProvider(_overflowButton);
         DisconnectProvider(_root);
         // Clear Windows UI Automation's internal HWND-to-provider map as documented for teardown.
         _ = PInvoke.UiaReturnRawElementProvider((HWND)_hwnd, default, default, null);
@@ -97,6 +104,16 @@ internal sealed unsafe partial class StripAutomationHost
         }
     }
 
+    public void RaiseNotice(string message)
+    {
+        if (!PInvoke.UiaClientsAreListening() || string.IsNullOrWhiteSpace(message)) { return; }
+        _uiaExposed = true;
+        nint rawRoot = GetComPointer(_root, IidSimple);
+        if (rawRoot == 0) { return; }
+        try { UiaNativeMethods.RaiseActionNotice(rawRoot, message); }
+        finally { Marshal.Release(rawRoot); }
+    }
+
     public LRESULT HandleWmGetObject(WPARAM wParam, LPARAM lParam)
     {
         if ((int)lParam.Value != PInvoke.UiaRootObjectId) { return default; }
@@ -118,11 +135,15 @@ internal sealed unsafe partial class StripAutomationHost
     {
         int px = (int)Math.Round(x);
         int py = (int)Math.Round(y);
+        if (HasOverflow && _callbacks.GetOverflowScreenRect().Contains(px, py))
+        {
+            return GetComPointer(_overflowButton, IidFragment);
+        }
         for (int i = 0; i < _tabs.Count; i++)
         {
             bool isPinned = i < _viewModel.Items.Count && _viewModel.Items[i].IsPinned;
-            if (!isPinned && _getCloseScreenRect(i).Contains(px, py)) { return GetComPointer(_tabs[i].CloseButton, IidFragment); }
-            if (_getTabScreenRect(i).Contains(px, py)) { return GetComPointer(_tabs[i], IidFragment); }
+            if (!isPinned && _callbacks.GetCloseScreenRect(i).Contains(px, py)) { return GetComPointer(_tabs[i].CloseButton, IidFragment); }
+            if (_callbacks.GetTabScreenRect(i).Contains(px, py)) { return GetComPointer(_tabs[i], IidFragment); }
         }
         return 0;
     }

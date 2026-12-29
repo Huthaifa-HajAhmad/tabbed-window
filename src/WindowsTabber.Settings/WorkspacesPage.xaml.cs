@@ -42,8 +42,10 @@ public sealed partial class WorkspacesPage : Page
 
             TextBlock title = new() { Text = $"{ws.Name} ({ws.Entries.Count} tabs)", VerticalAlignment = VerticalAlignment.Center };
             Button previewBtn = new() { Content = "Preview Restore", Tag = ws.Id };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(previewBtn, $"Preview restore for workspace {ws.Name}");
             previewBtn.Click += OnPreviewClick;
             Button deleteBtn = new() { Content = "Delete", Tag = ws.Id };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(deleteBtn, $"Delete workspace {ws.Name}");
             deleteBtn.Click += OnDeleteClick;
 
             Grid.SetColumn(previewBtn, 1);

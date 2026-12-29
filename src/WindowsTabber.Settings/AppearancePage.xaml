@@ -7,10 +7,10 @@
       <TextBlock Text="Appearance" Style="{ThemeResource TitleTextBlockStyle}" />
       <TextBlock Text="Customize the tab strip material, style, spacing, accent color, and hover previews. Changes apply immediately when Windows Tabber is running." TextWrapping="Wrap" Opacity="0.8" />
 
-      <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="16">
+      <Border CornerRadius="8" BorderThickness="1" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" Padding="16" AutomationProperties.Name="Live tab strip preview">
         <StackPanel Spacing="8">
           <TextBlock Text="Live Strip Preview" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-          <Border x:Name="PreviewBackdrop" CornerRadius="6" BorderThickness="1" BorderBrush="#44808080" Padding="6,4" Height="44">
+          <Border x:Name="PreviewBackdrop" CornerRadius="6" BorderThickness="1" BorderBrush="#44808080" Padding="6,4" Height="44" AutomationProperties.AccessibilityView="Raw">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Border x:Name="PreviewPinned" Width="32" Height="28" CornerRadius="4" Background="#22888888">
                 <TextBlock Text="P" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="11" />
@@ -55,11 +55,11 @@
       <StackPanel Spacing="6">
         <TextBlock Text="Global Accent Override (#RRGGBB)" Style="{ThemeResource BodyStrongTextBlockStyle}" />
         <StackPanel Orientation="Horizontal" Spacing="8">
-          <TextBox x:Name="AccentBox" PlaceholderText="#7C3AED (default)" Width="180" />
-          <Button Content="Apply Accent" Click="OnApplyAccentClick" />
-          <Button Content="Reset" Click="OnResetAccentClick" />
+          <TextBox x:Name="AccentBox" PlaceholderText="#7C3AED (default)" Width="180" AutomationProperties.Name="Global Accent Color Hex" />
+          <Button Content="Apply Accent" Click="OnApplyAccentClick" AutomationProperties.Name="Apply global accent color" />
+          <Button Content="Reset" Click="OnResetAccentClick" AutomationProperties.Name="Reset global accent color to default" />
         </StackPanel>
-        <TextBlock x:Name="AccentValidationText" FontSize="12" Foreground="Crimson" Visibility="Collapsed" />
+        <TextBlock x:Name="AccentValidationText" FontSize="12" Foreground="{ThemeResource SystemFillColorCriticalBrush}" Visibility="Collapsed" />
       </StackPanel>
 
       <ToggleSwitch x:Name="HoverPreviewToggle" Header="Hover Previews on Inactive Tabs" OffContent="Disabled" OnContent="Enabled (DWM Thumbnail + card fallback)" Toggled="OnSettingChanged" />

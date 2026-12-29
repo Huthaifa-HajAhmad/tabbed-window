@@ -19,6 +19,11 @@ public static class IpcActions
     public const string RestoreWorkspace = "restore_workspace";
     public const string DeleteWorkspace = "delete_workspace";
     public const string DisableAutoGroupRule = "disable_auto_group_rule";
+    public const string HealthCheck = "health_check";
+    public const string ExportDiagnostics = "export_diagnostics";
+    public const string CheckForUpdates = "check_for_updates";
+    public const string GetStartupState = "get_startup_state";
+    public const string SetStartupState = "set_startup_state";
 }
 
 public sealed record IpcRequest(
@@ -26,7 +31,8 @@ public sealed record IpcRequest(
     AppSettings? Settings = null,
     Guid? TargetId = null,
     string? Name = null,
-    IReadOnlyList<int>? LaunchEntryIndices = null);
+    IReadOnlyList<int>? LaunchEntryIndices = null,
+    bool? Flag = null);
 
 public sealed record ActiveTabSummary(
     long Hwnd,
@@ -50,11 +56,16 @@ public sealed record AgentStatusSnapshot(
     int ActiveGroupCount,
     AppSettings EffectiveSettings,
     IReadOnlyList<string> Warnings,
-    IReadOnlyList<ActiveGroupSummary> Groups);
+    IReadOnlyList<ActiveGroupSummary> Groups,
+    string AppVersion = "1.0.0",
+    bool StartWithWindows = false);
 
 public sealed record IpcResponse(
     bool Ok,
     string? Error = null,
     AgentStatusSnapshot? Status = null,
     WorkspaceDocument? Workspaces = null,
-    WorkspaceRestorePlan? RestorePlan = null);
+    WorkspaceRestorePlan? RestorePlan = null,
+    string? DiagnosticsZipPath = null,
+    UpdateCheckResult? UpdateCheck = null,
+    bool? StartupEnabled = null);

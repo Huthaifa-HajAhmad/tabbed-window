@@ -118,10 +118,9 @@ public sealed unsafe class VisualAndBehaviorTests
         Assert.NotEqual(0, bgHwnd);
         try
         {
-            ShowWindow(bgHwnd, 4); // SW_SHOWNOACTIVATE
+            // SWP_NOACTIVATE | SWP_SHOWWINDOW avoids Windows overriding the first ShowWindow call with STARTF_USESHOWWINDOW.
+            _ = SetWindowPos(bgHwnd, (nint)(-1), 200, 200, 400, 120, 0x0050u);
             UpdateWindow(bgHwnd);
-            // Put split background cleanly at top of normal band for pixel sampling.
-            _ = SetWindowPos(bgHwnd, (nint)(-1), 200, 200, 400, 120, 0x0010u); // HWND_TOPMOST | SWP_NOACTIVATE
 
             using DispatcherQueueHost dispatcher = new();
             using NativeStripWindow strip = new(dispatcher, new PixelRect(200, 240, 600, 276), 96, BackdropTier.SystemTransient);

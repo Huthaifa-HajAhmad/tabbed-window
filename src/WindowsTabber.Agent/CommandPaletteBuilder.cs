@@ -22,7 +22,8 @@ internal static class CommandPaletteBuilder
         Action<Guid> restoreWorkspace,
         Action<Guid, WindowIdentity, Guid> undoAutoGroupAndDisable,
         Action openSettings,
-        Action reloadSettings)
+        Action reloadSettings,
+        Action? exportDiagnostics = null)
     {
         List<PickerItem> items = [];
         Dictionary<string, Action> actions = [];
@@ -40,6 +41,7 @@ internal static class CommandPaletteBuilder
         Add("global:pause", host.IsPaused ? "Resume new grouping" : "Pause new grouping", "Global", () => host.SetPaused(!host.IsPaused));
         Add("global:settings", "Open Settings…", "WinUI 3 Settings app", openSettings);
         Add("global:reload", "Reload settings", "Global", reloadSettings);
+        if (exportDiagnostics is not null) { Add("global:diagnostics", "Export diagnostics bundle…", "Local redacted .zip", exportDiagnostics); }
         if (host.State.Groups.Count > 0)
         {
             Add("global:ungroup-all", "Ungroup all windows", "Global", host.UngroupAll);

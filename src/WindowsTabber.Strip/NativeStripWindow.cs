@@ -63,12 +63,14 @@ public sealed unsafe class NativeStripWindow : ITabStrip
         try
         {
             _renderer = new CompositionStripRenderer(_host, _hwnd);
-            _automation = new StripAutomationHost(
-                _hwnd,
-                index => StripWindowInterop.ToScreenRect(_hwnd, _renderer.GetTabRectPixels(index)),
-                index => StripWindowInterop.ToScreenRect(_hwnd, _renderer.GetCloseRectPixels(index)),
+            _automation = new StripAutomationHost(_hwnd, new StripAutomationCallbacks(
+                i => StripWindowInterop.ToScreenRect(_hwnd, _renderer.GetTabRectPixels(i)),
+                i => StripWindowInterop.ToScreenRect(_hwnd, _renderer.GetCloseRectPixels(i)),
+                GetOverflowButtonScreenRect,
+                () => _renderer.CurrentOverflow.ShowOverflowButton ? _renderer.CurrentOverflow.HiddenCount : 0,
                 id => TabSelected?.Invoke(id),
-                id => TabCloseRequested?.Invoke(id));
+                id => TabCloseRequested?.Invoke(id),
+                () => OverflowRequested?.Invoke(GetOverflowButtonScreenRect())));
             s_instances[_hwnd] = this;
             _renderer.Resize(_widthPx, _heightPx, _dpi);
             LastBackdropResult = _renderer.ApplyBackdrop(_hwnd, backdropTier);
@@ -100,12 +102,12 @@ public sealed unsafe class NativeStripWindow : ITabStrip
     public void SetZOrderAbove(nint anchorHwnd) => StripWindowInterop.SetZOrderAbove(_hwnd, anchorHwnd);
 
     public void SetVisible(bool visible) =>
-        PInvoke.ShowWindow((HWND)_hwnd, visible ? SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE : SHOW_WINDOW_CMD.SW_HIDE);
+        PInvoke.SetWindowPos((HWND)_hwnd, HWND.Null, 0, 0, 0, 0, SET_WINDOW_POS_FLAGS.SWP_NOMOVE | SET_WINDOW_POS_FLAGS.SWP_NOSIZE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOOWNERZORDER | (visible ? SET_WINDOW_POS_FLAGS.SWP_SHOWWINDOW : SET_WINDOW_POS_FLAGS.SWP_HIDEWINDOW));
 
     public void SetBackdropTier(BackdropTier tier) { _visualOptions = _visualOptions with { BackdropTier = tier }; LastBackdropResult = _renderer.ApplyVisualOptions(_hwnd, _visualOptions); }
     public void ApplyVisualOptions(StripVisualOptions options) { _visualOptions = options; LastBackdropResult = _renderer.ApplyVisualOptions(_hwnd, options); }
     public void SetDropInsertIndex(int? index) => _renderer.SetDropInsertIndex(index);
-    public void ShowNotice(string message, int durationMs = 2000) => _renderer.ShowNotice(message, durationMs);
+    public void ShowNotice(string message, int durationMs = 2000) { _renderer.ShowNotice(message, durationMs); _automation.RaiseNotice(message); }
     public void ClearExpiredNotice() => _renderer.ClearExpiredNotice();
     public void SetIconBitmap(string iconKey, IconBitmapData? bitmap) => _renderer.SetIconBitmap(iconKey, bitmap);
     public PixelRect GetOverflowButtonScreenRect() => StripWindowInterop.ToScreenRect(_hwnd, _renderer.GetOverflowButtonRectPixels());

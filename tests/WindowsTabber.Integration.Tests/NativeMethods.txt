@@ -4,6 +4,8 @@ IUIAutomationElement
 IUIAutomationElementArray
 IUIAutomationCondition
 IUIAutomationSelectionItemPattern
+IUIAutomationInvokePattern
+IUIAutomationTreeWalker
 CoCreateInstance
 CoInitializeEx
 CoUninitialize

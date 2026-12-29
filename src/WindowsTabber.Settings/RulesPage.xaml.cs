@@ -54,6 +54,7 @@ public sealed partial class RulesPage : Page
 
             TextBlock label = new() { Text = isDefault ? $"{proc} (default)" : proc, VerticalAlignment = VerticalAlignment.Center };
             Button remove = new() { Content = "Remove", Tag = proc };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, $"Remove {proc} from exclusions");
             remove.Click += OnRemoveExclusionClick;
             Grid.SetColumn(remove, 1);
             row.Children.Add(label);
@@ -73,10 +74,12 @@ public sealed partial class RulesPage : Page
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             ToggleSwitch toggle = new() { IsOn = rule.Enabled, Tag = rule.Id, OnContent = string.Empty, OffContent = string.Empty, MinWidth = 48 };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, $"Enable rule {rule.Name}");
             toggle.Toggled += OnRuleToggled;
             string cond = string.Join(" · ", new[] { rule.ProcessName, rule.TitleContains is null ? null : $"title contains \"{rule.TitleContains}\"" }.Where(x => !string.IsNullOrEmpty(x)));
             TextBlock text = new() { Text = $"{rule.Name} ({cond})", VerticalAlignment = VerticalAlignment.Center };
             Button delete = new() { Content = "Delete", Tag = rule.Id };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(delete, $"Delete rule {rule.Name}");
             delete.Click += OnDeleteRuleClick;
 
             Grid.SetColumn(text, 1);
