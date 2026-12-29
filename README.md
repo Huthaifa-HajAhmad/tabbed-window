@@ -6,7 +6,7 @@ A native-feeling Windows 11 window-tabbing utility built on synchronized indepen
 
 ## Status
 
-**Phase 0 — Vertical Proof.** Validating inactive-tab behavior (Modes A/B/C), non-activating backdrop tiers, drag smoothness, UI Automation, crash recovery, and Native AOT compatibility before building MVP features.
+**Phase 1 — MVP (Daily Use) Complete.** Ships with Mode C (`AlwaysMinimized`), Tier 1 Live Glass (auto solid fallback for High Contrast / transparency off), flush `36 DIP` strip (`stripGapDips` configurable in `%LOCALAPPDATA%\WindowsTabber\settings.json`), default exclusions for `explorer.exe`, `WindowsTerminal.exe`, and `Notepad.exe` (web browsers allowed by default), live `Ctrl`+drag ghost-strip preview, tab reorder/tear-off/overflow picker, non-blocking app icons, modal/minimize/maximize/Snap/virtual-desktop/WARP fundamentals, `Win+Alt` global hotkeys, and system tray controls.
 
 See [docs/architecture.md](docs/architecture.md) for locked design decisions, [AGENTS.md](AGENTS.md) for repository rules, and [docs/progress.md](docs/progress.md) for current progress.
 

@@ -31,7 +31,7 @@ internal static class GroupReducerActions
         PixelRect? nextRestore = nextMode == GroupDisplayMode.Normal ? null : group.SavedRestoreRect;
         TabGroup resizedGroup = group with { DisplayMode = nextMode, SavedRestoreRect = nextRestore };
 
-        StripPlacementResult placement = ComputeStripForGroup(resizedGroup, evt.Bounds, evt.Dpi, evt.WorkArea);
+        StripPlacementResult placement = ComputeStripForGroup(resizedGroup, evt.Bounds, evt.Dpi, evt.WorkArea, state.StripGapDips);
         PixelRect finalActiveBounds = placement.NudgedWindowRect ?? evt.Bounds;
         List<TabMember> members = ReplaceMemberBounds(group.Members, evt.Window, finalActiveBounds, evt.Dpi, evt.WorkArea);
         List<EffectCommand> inactiveCommands = [];
@@ -56,22 +56,21 @@ internal static class GroupReducerActions
     public static AppState HandleBoundsChanged(AppState state, WindowBoundsChanged evt, List<EffectCommand> commands)
     {
         TabGroup? group = state.FindGroupByWindow(evt.Window);
-        if (group is null || group.ActiveWindow != evt.Window)
-        {
-            return state;
-        }
-
+        if (group is null || group.ActiveWindow != evt.Window) { return state; }
         TabMember active = group.ActiveMember;
-        if (active.Bounds == evt.Bounds && active.Dpi == evt.Dpi && active.WorkArea == evt.WorkArea)
-        {
-            return state;
-        }
+        if (active.Bounds == evt.Bounds && active.Dpi == evt.Dpi && active.WorkArea == evt.WorkArea) { return state; }
 
-        GroupDisplayMode nextMode = group.DisplayMode == GroupDisplayMode.GroupMaximized ? GroupDisplayMode.Normal : group.DisplayMode;
+        bool preserveMaximized = group.DisplayMode == GroupDisplayMode.GroupMaximized
+            && active.Dpi == evt.Dpi
+            && active.WorkArea == evt.WorkArea
+            && IsWithinTolerance(active.Bounds, evt.Bounds, 4);
+        GroupDisplayMode nextMode = group.DisplayMode == GroupDisplayMode.GroupMaximized && !preserveMaximized
+            ? GroupDisplayMode.Normal
+            : group.DisplayMode;
         PixelRect? nextRestore = nextMode == GroupDisplayMode.Normal ? null : group.SavedRestoreRect;
         TabGroup resizedGroup = group with { DisplayMode = nextMode, SavedRestoreRect = nextRestore };
 
-        StripPlacementResult placement = ComputeStripForGroup(resizedGroup, evt.Bounds, evt.Dpi, evt.WorkArea);
+        StripPlacementResult placement = ComputeStripForGroup(resizedGroup, evt.Bounds, evt.Dpi, evt.WorkArea, state.StripGapDips);
         PixelRect finalBounds = placement.NudgedWindowRect ?? evt.Bounds;
         List<TabMember> members = ReplaceMemberBounds(group.Members, evt.Window, finalBounds, evt.Dpi, evt.WorkArea);
 
@@ -90,15 +89,11 @@ internal static class GroupReducerActions
         List<EffectCommand> commands)
     {
         TabGroup? group = state.FindGroupById(evt.GroupId);
-        if (group is null || group.DisplayMode == GroupDisplayMode.FullscreenHidden)
-        {
-            return state;
-        }
-
+        if (group is null || group.DisplayMode == GroupDisplayMode.FullscreenHidden) { return state; }
         TabMember active = group.ActiveMember;
         if (group.DisplayMode == GroupDisplayMode.GroupMaximized && group.SavedRestoreRect is { } restoreRect)
         {
-            StripPlacementResult docked = StripGeometry.ComputeDocked(restoreRect, evt.WorkArea, evt.Dpi);
+            StripPlacementResult docked = StripGeometry.ComputeDocked(restoreRect, evt.WorkArea, evt.Dpi, state.StripGapDips);
             List<TabMember> restoredMembers = ReplaceMemberBounds(group.Members, active.Identity, restoreRect, evt.Dpi, evt.WorkArea);
             TabGroup restored = group with { Members = restoredMembers, DisplayMode = GroupDisplayMode.Normal, SavedRestoreRect = null };
             AppState nextRestored = ReplaceGroup(state, restored);
@@ -108,7 +103,7 @@ internal static class GroupReducerActions
             return nextRestored;
         }
 
-        StripPlacementResult reserved = StripGeometry.ComputeReservedTop(evt.WorkArea, evt.Dpi);
+        StripPlacementResult reserved = StripGeometry.ComputeReservedTop(evt.WorkArea, evt.Dpi, state.StripGapDips);
         PixelRect maxBounds = reserved.NudgedWindowRect ?? evt.WorkArea;
         List<TabMember> maxMembers = ReplaceMemberBounds(group.Members, active.Identity, maxBounds, evt.Dpi, evt.WorkArea);
         TabGroup maximized = group with { Members = maxMembers, DisplayMode = GroupDisplayMode.GroupMaximized, SavedRestoreRect = active.Bounds };
@@ -136,7 +131,7 @@ internal static class GroupReducerActions
         if (!evt.IsFullscreen && group.DisplayMode == GroupDisplayMode.FullscreenHidden)
         {
             GroupDisplayMode nextMode = group.SavedRestoreRect is null ? GroupDisplayMode.Normal : GroupDisplayMode.GroupMaximized;
-            commands.Add(new ShowStripCommand(group.Id, group.ActiveWindow));
+            if (!group.IsMinimizedHidden && !group.IsDesktopHidden) { commands.Add(new ShowStripCommand(group.Id, group.ActiveWindow)); }
             return ReplaceGroup(state, group with { DisplayMode = nextMode });
         }
 
@@ -218,10 +213,10 @@ internal static class GroupReducerActions
         commands.Add(new StackBehindCommand(inactive, active, bounds));
     }
 
-    public static StripPlacementResult ComputeStripForGroup(TabGroup group, PixelRect bounds, uint dpi, PixelRect workArea) =>
+    public static StripPlacementResult ComputeStripForGroup(TabGroup group, PixelRect bounds, uint dpi, PixelRect workArea, int stripGapDips = 0) =>
         group.DisplayMode == GroupDisplayMode.GroupMaximized
-            ? StripGeometry.ComputeReservedTop(workArea, dpi)
-            : StripGeometry.ComputeDocked(bounds, workArea, dpi);
+            ? StripGeometry.ComputeReservedTop(workArea, dpi, stripGapDips)
+            : StripGeometry.ComputeDocked(bounds, workArea, dpi, stripGapDips);
 
     public static List<TabMember> UpdateMemberActivation(
         IReadOnlyList<TabMember> members,
@@ -280,6 +275,12 @@ internal static class GroupReducerActions
             }
         }
     }
+
+    private static bool IsWithinTolerance(PixelRect a, PixelRect b, int tolerancePx) =>
+        Math.Abs(a.Left - b.Left) <= tolerancePx
+        && Math.Abs(a.Top - b.Top) <= tolerancePx
+        && Math.Abs(a.Right - b.Right) <= tolerancePx
+        && Math.Abs(a.Bottom - b.Bottom) <= tolerancePx;
 
     private static List<TabMember> ReplaceMemberBounds(
         IReadOnlyList<TabMember> members,

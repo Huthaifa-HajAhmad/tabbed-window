@@ -128,10 +128,12 @@ public sealed unsafe class VisualAndBehaviorTests
             _ = SetWindowPos(strip.Hwnd, (nint)(-1), 200, 240, 400, 36, 0x0010u);
             strip.SetVisible(true);
             PumpMessages(250);
+            (byte bglr, byte bglg, byte bglb) = SampleScreen(240, 210);
+            (byte bgrr, byte bgrg, byte bgrb) = SampleScreen(560, 210);
 
             (byte lr, byte lg, byte lb) = SampleScreen(240, 258);
             (byte rr, byte rg, byte rb) = SampleScreen(560, 258);
-            Assert.True(lr > rr + 20, $"Tier 1 live glass should transmit red on the left (left R={lr}, right R={rr}, left RGB=({lr},{lg},{lb}), right RGB=({rr},{rg},{rb})).");
+            Assert.True(lr > rr + 20, $"Tier 1 live glass should transmit red on the left (left R={lr}, right R={rr}, left RGB=({lr},{lg},{lb}), right RGB=({rr},{rg},{rb}), bgLeft=({bglr},{bglg},{bglb}), bgRight=({bgrr},{bgrg},{bgrb}), warp={dispatcher.IsSoftwareRenderer}, backdrop={strip.LastBackdropResult}).");
             Assert.True(rb > lb + 20, $"Tier 1 live glass should transmit blue on the right (left B={lb}, right B={rb}).");
 
             strip.SetBackdropTier(BackdropTier.SolidThemed);

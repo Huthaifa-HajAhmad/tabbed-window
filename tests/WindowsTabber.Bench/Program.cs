@@ -97,7 +97,7 @@ internal static class Program
 
         try
         {
-            string args = $"--inactive-mode A --backdrop 1 --attach-hwnds {a.Hwnd},{b.Hwnd} --journal-path \"{journalPath}\" --ready-file \"{readyPath}\" --exit-after-ms 600";
+            string args = $"--inactive-mode A --backdrop 1 --no-tray --no-hotkeys --attach-hwnds {a.Hwnd},{b.Hwnd} --journal-path \"{journalPath}\" --ready-file \"{readyPath}\" --exit-after-ms 600";
             using Process run = Process.Start(new ProcessStartInfo(exePath, args) { UseShellExecute = false, CreateNoWindow = true })
                 ?? throw new InvalidOperationException("Failed to launch AOT binary.");
             bool exited = run.WaitForExit(6000);

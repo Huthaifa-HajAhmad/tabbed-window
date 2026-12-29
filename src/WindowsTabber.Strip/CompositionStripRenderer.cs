@@ -24,17 +24,26 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
     private readonly CompositionSurfaceBrush _surfaceBrush;
     private readonly StripBackdropController _backdrop = new();
     private readonly StripTheme _theme = new();
+    private readonly StripIconCache _iconCache = new();
     private readonly StripTabPainter _painter;
 
     private TabStripViewModel? _viewModel;
+    private OverflowLayoutResult _overflow;
     private int _widthPx = 1;
     private int _heightPx = 36;
     private uint _dpi = DpiScale.BaselineDpi;
+    private int _scrollOffset;
     private int _hoveredTab = -1;
     private bool _hoveredClose;
+    private bool _hoveredOverflow;
+    private int? _dropInsertIndex;
+    private int? _reorderInsertIndex;
+    private string? _noticeText;
+    private long _noticeExpiresTickMs;
     private bool _disposed;
 
     public BackdropTier ActiveBackdropTier => _backdrop.ActiveTier;
+    public OverflowLayoutResult CurrentOverflow => _overflow;
 
     public CompositionStripRenderer(DispatcherQueueHost host, nint hwnd)
     {
@@ -101,6 +110,7 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
         _contentVisual.Size = size;
 
         CompositionInterop.ResizeSurface(_surface, _widthPx, _heightPx);
+        RecomputeOverflow();
         UpdatePills(animate: false);
         Redraw();
     }
@@ -108,30 +118,73 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
     public void UpdateModel(TabStripViewModel model)
     {
         _viewModel = model;
+        RecomputeOverflow();
         UpdatePills(animate: _theme.AreAnimationsEnabled);
         Redraw();
     }
 
-    public void SetHover(int tabIndex, bool isCloseButton)
+    public void SetHover(int tabIndex, bool isCloseButton, bool isOverflowButton)
     {
-        if (_hoveredTab == tabIndex && _hoveredClose == isCloseButton) { return; }
+        if (_hoveredTab == tabIndex && _hoveredClose == isCloseButton && _hoveredOverflow == isOverflowButton) { return; }
         _hoveredTab = tabIndex;
         _hoveredClose = isCloseButton;
+        _hoveredOverflow = isOverflowButton;
         int count = _viewModel?.Items.Count ?? 0;
-        bool showPill = tabIndex >= 0 && tabIndex < count && _viewModel!.Items[tabIndex].IsActive == false;
-        PixelRect hoverRect = showPill ? StripLayout.GetTabRectPixels(tabIndex, count, _widthPx, _heightPx, _dpi) : default;
+        bool showPill = tabIndex >= 0 && tabIndex < count && !_viewModel!.Items[tabIndex].IsActive;
+        PixelRect hoverRect = showPill ? StripLayout.GetVisibleTabRectPixels(tabIndex, _overflow, _widthPx, _heightPx, _dpi) : default;
         _pills.SetHover(hoverRect, _dpi, showPill, _theme.AreAnimationsEnabled);
         Redraw();
     }
 
+    public void SetDropInsertIndex(int? index)
+    {
+        if (_dropInsertIndex == index) { return; }
+        _dropInsertIndex = index;
+        Redraw();
+    }
+
+    public void SetReorderInsertIndex(int? index)
+    {
+        if (_reorderInsertIndex == index) { return; }
+        _reorderInsertIndex = index;
+        Redraw();
+    }
+
+    public void ShowNotice(string message, int durationMs = 2000)
+    {
+        _noticeText = message;
+        _noticeExpiresTickMs = Environment.TickCount64 + Math.Max(200, durationMs);
+        Redraw();
+    }
+
+    public void ClearExpiredNotice()
+    {
+        if (_noticeText is not null && Environment.TickCount64 >= _noticeExpiresTickMs)
+        {
+            _noticeText = null;
+            Redraw();
+        }
+    }
+
+    public void SetIconBitmap(string iconKey, IconBitmapData? bitmap)
+    {
+        if (_iconCache.SetIcon(iconKey, bitmap))
+        {
+            Redraw();
+        }
+    }
+
     public StripHitResult HitTest(int xPx, int yPx) =>
-        StripLayout.HitTest(xPx, yPx, _viewModel?.Items.Count ?? 0, _widthPx, _heightPx, _dpi);
+        StripLayout.HitTest(xPx, yPx, _overflow, _widthPx, _heightPx, _dpi);
 
     public PixelRect GetTabRectPixels(int index) =>
-        StripLayout.GetTabRectPixels(index, _viewModel?.Items.Count ?? 0, _widthPx, _heightPx, _dpi);
+        StripLayout.GetVisibleTabRectPixels(index, _overflow, _widthPx, _heightPx, _dpi);
 
     public PixelRect GetCloseRectPixels(int index) =>
         StripLayout.GetCloseRectPixels(GetTabRectPixels(index), _dpi);
+
+    public PixelRect GetOverflowButtonRectPixels() =>
+        StripLayout.GetOverflowButtonRectPixels(_overflow, _widthPx, _heightPx, _dpi);
 
     public void Dispose()
     {
@@ -150,14 +203,23 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
         _backdropVisual?.Dispose();
         _root?.Dispose();
         _target?.Dispose();
+        _iconCache.Dispose();
         _painter.Dispose();
+    }
+
+    private void RecomputeOverflow()
+    {
+        _overflow = _viewModel is null
+            ? default
+            : StripLayout.ComputeOverflow(_viewModel.Items, _scrollOffset, _widthPx, _dpi);
+        _scrollOffset = _overflow.VisibleStart;
     }
 
     private void UpdatePills(bool animate)
     {
         int activeIndex = FindActiveIndex();
         PixelRect activeRect = activeIndex >= 0 ? GetTabRectPixels(activeIndex) : default;
-        _pills.SetActive(activeRect, _dpi, animate);
+        _pills.SetActive(activeRect, _dpi, animate && !activeRect.IsEmpty);
     }
 
     private int FindActiveIndex()
@@ -192,7 +254,11 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
             ctx->Clear(&clear);
             if (_viewModel is not null && _viewModel.Items.Count > 0)
             {
-                _painter.DrawTabs(ctx, _viewModel, _theme, _widthPx, _heightPx, _hoveredTab, _hoveredClose, _dpi);
+                string? activeNotice = _noticeText is not null && Environment.TickCount64 < _noticeExpiresTickMs ? _noticeText : null;
+                if (activeNotice is null) { _noticeText = null; }
+                _painter.DrawTabs(
+                    ctx, _viewModel, _theme, _iconCache, _overflow, _widthPx, _heightPx,
+                    _hoveredTab, _hoveredClose, _hoveredOverflow, _reorderInsertIndex ?? _dropInsertIndex, activeNotice, _dpi);
             }
         }
         finally

@@ -18,7 +18,7 @@ public sealed unsafe class WindowController
     private readonly record struct FrameMargins(int Left, int Top, int Right, int Bottom);
 
     private readonly Dictionary<nint, (PixelRect Bounds, long ExpiresTickMs)> _pendingSelfMoves = [];
-    private readonly Dictionary<nint, FrameMargins> _cachedMargins = [];
+    private readonly Dictionary<(nint Hwnd, uint Dpi), FrameMargins> _cachedMargins = [];
 
     public void MoveWindowAsync(nint hwnd, PixelRect targetVisibleBounds)
     {
@@ -107,6 +107,42 @@ public sealed unsafe class WindowController
         _ = PInvoke.SetWindowPlacement((HWND)hwnd, &placement);
     }
 
+    public bool RestoreFromMaximizeAsync(nint hwnd, out PixelRect? normalVisibleBounds)
+    {
+        normalVisibleBounds = null;
+        if (!WindowInspector.IsWindowAlive(hwnd)) { return false; }
+
+        WINDOWPLACEMENT placement = new() { length = (uint)sizeof(WINDOWPLACEMENT) };
+        if (!PInvoke.GetWindowPlacement((HWND)hwnd, &placement)) { return false; }
+
+        RECT workRect = placement.rcNormalPosition;
+        PixelRect normalWorkRect = new(workRect.left, workRect.top, workRect.right, workRect.bottom);
+        (int offX, int offY) = WindowInspector.GetMonitorWorkAreaOffset(normalWorkRect);
+        PixelRect normalOuter = new(workRect.left + offX, workRect.top + offY, workRect.right + offX, workRect.bottom + offY);
+        uint dpi = WindowInspector.GetWindowDpi(hwnd);
+        normalVisibleBounds = _cachedMargins.TryGetValue((hwnd, dpi), out FrameMargins m)
+            ? new PixelRect(normalOuter.Left + m.Left, normalOuter.Top + m.Top, normalOuter.Right - m.Right, normalOuter.Bottom - m.Bottom)
+            : normalOuter;
+
+        placement.flags |= WINDOWPLACEMENT_FLAGS.WPF_ASYNCWINDOWPLACEMENT;
+        placement.showCmd = SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE;
+        return PInvoke.SetWindowPlacement((HWND)hwnd, &placement);
+    }
+
+    public static void FlashWindowOnce(nint hwnd)
+    {
+        if (!WindowInspector.IsWindowAlive(hwnd)) { return; }
+        FLASHWINFO info = new()
+        {
+            cbSize = (uint)sizeof(FLASHWINFO),
+            hwnd = (HWND)hwnd,
+            dwFlags = FLASHWINFO_FLAGS.FLASHW_CAPTION | FLASHWINFO_FLAGS.FLASHW_TRAY,
+            uCount = 2,
+            dwTimeout = 0
+        };
+        _ = PInvoke.FlashWindowEx(&info);
+    }
+
     public static void ShowNoActivateAsync(nint hwnd)
     {
         if (WindowInspector.IsWindowAlive(hwnd))
@@ -129,12 +165,18 @@ public sealed unsafe class WindowController
     public void PruneWindow(nint hwnd)
     {
         _pendingSelfMoves.Remove(hwnd);
-        _cachedMargins.Remove(hwnd);
+        InvalidateMargins(hwnd);
+    }
+
+    public void InvalidateMargins(nint hwnd)
+    {
+        List<(nint Hwnd, uint Dpi)> stale = [.. _cachedMargins.Keys.Where(k => k.Hwnd == hwnd)];
+        for (int i = 0; i < stale.Count; i++) { _cachedMargins.Remove(stale[i]); }
     }
 
     public void CacheMargins(nint hwnd)
     {
-        if (WindowInspector.IsWindowMinimized(hwnd))
+        if (WindowInspector.IsWindowMinimized(hwnd) || WindowEligibilityInspector.IsMaximized(hwnd))
         {
             return;
         }
@@ -146,7 +188,8 @@ public sealed unsafe class WindowController
             return;
         }
 
-        _cachedMargins[hwnd] = new FrameMargins(
+        uint dpi = WindowInspector.GetWindowDpi(hwnd);
+        _cachedMargins[(hwnd, dpi)] = new FrameMargins(
             visible.Left - outer.Left,
             visible.Top - outer.Top,
             outer.Right - visible.Right,
@@ -184,12 +227,13 @@ public sealed unsafe class WindowController
 
     private PixelRect ToOuterWindowRect(nint hwnd, PixelRect desiredVisible)
     {
-        if (!WindowInspector.IsWindowMinimized(hwnd))
+        if (!WindowInspector.IsWindowMinimized(hwnd) && !WindowEligibilityInspector.IsMaximized(hwnd))
         {
             CacheMargins(hwnd);
         }
 
-        if (!_cachedMargins.TryGetValue(hwnd, out FrameMargins m))
+        uint dpi = WindowInspector.GetWindowDpi(hwnd);
+        if (!_cachedMargins.TryGetValue((hwnd, dpi), out FrameMargins m))
         {
             return desiredVisible;
         }

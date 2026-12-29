@@ -24,7 +24,7 @@ public sealed class GroupReducerPropertyTests
         Random rng = new(42 + (int)mode);
         AppState state = AppState.Create(mode);
 
-        for (int step = 0; step < 600; step++)
+        for (int step = 0; step < 1000; step++)
         {
             WindowEvent next = NextRandomEvent(rng, state, step);
             state = GroupReducer.Reduce(state, next).State;
@@ -38,9 +38,9 @@ public sealed class GroupReducerPropertyTests
         WindowIdentity b = Windows[rng.Next(Windows.Length)];
         PixelRect rect = new(100 + rng.Next(400), 80 + rng.Next(200), 900 + rng.Next(300), 700 + rng.Next(200));
 
-        return (rng.Next(13)) switch
+        return (rng.Next(21)) switch
         {
-            0 => new GroupWindowsRequested(new(a, $"Win {step}", rect, 96, WorkArea), new(b, $"Win {step}B", rect, 96, WorkArea)),
+            0 => new GroupWindowsRequested(new(a, $"Win {step}", rect, 96, WorkArea), new(b, $"Win {step}B", rect, 96, WorkArea), rng.Next(2) == 0),
             1 when state.Groups.Count > 0 => new SwitchTabRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a),
             2 => new WindowActivated(a),
             3 when state.Groups.Count > 0 => new TabActivationFailed(state.Groups[rng.Next(state.Groups.Count)].Id, a),
@@ -52,6 +52,14 @@ public sealed class GroupReducerPropertyTests
             9 => new FullscreenChanged(a, rng.Next(2) == 0),
             10 => new TitleChanged(a, $"Title {step}"),
             11 => new InactiveModeChanged((InactiveWindowMode)rng.Next(3)),
+            12 when state.Groups.Count > 0 => new ReorderTabRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a, rng.Next(5)),
+            13 => new GroupMinimized(a),
+            14 => new GroupRestored(a, rect, 96, WorkArea),
+            15 => new NativeMaximizeObserved(a, rect, WorkArea, 96),
+            16 when state.Groups.Count > 0 => new UngroupGroupRequested(state.Groups[rng.Next(state.Groups.Count)].Id),
+            17 => new WindowResponsivenessChanged(a, rng.Next(2) == 0),
+            18 => new ModalStateChanged(a, rng.Next(2) == 0),
+            19 when state.Groups.Count > 0 => new VirtualDesktopVisibilityChanged(state.Groups[rng.Next(state.Groups.Count)].Id, rng.Next(2) == 0),
             _ => new WindowDestroyed(a)
         };
     }
@@ -66,7 +74,10 @@ public sealed class GroupReducerPropertyTests
             Assert.True(seenGroupIds.Add(group.Id), "Duplicate group ID detected.");
             Assert.True(group.Members.Count >= 2, "Group must dissolve when fewer than 2 members remain.");
             Assert.Contains(group.Members, m => m.Identity == group.ActiveWindow);
-            Assert.False(group.ActiveMember.IsMinimized, "Active tab must never remain minimized.");
+            if (!group.IsMinimizedHidden)
+            {
+                Assert.False(group.ActiveMember.IsMinimized, "Active tab must never remain minimized unless whole group is minimized.");
+            }
 
             if (group.PendingActiveWindow is { } pending)
             {

@@ -62,4 +62,35 @@ public sealed class StripGeometryTests
         Assert.False(StripGeometry.IsDropInTopZone(target, x: 300, y: 400, dpi: 96));
         Assert.False(StripGeometry.IsDropInTopZone(target, x: 50, y: 110, dpi: 96));
     }
+
+    [Fact]
+    public void DockAbove_WithStripGap_OffsetsStripByGap()
+    {
+        PixelRect windowRect = new(200, 200, 1000, 800);
+
+        StripPlacementResult result = StripGeometry.ComputeDocked(windowRect, WorkArea, 96, stripGapDips: 4);
+
+        Assert.Equal(new PixelRect(200, 160, 1000, 196), result.StripRect);
+        Assert.Null(result.NudgedWindowRect);
+    }
+
+    [Fact]
+    public void DockAbove_SnappedFullHeightWindow_ClampsBottomToWorkArea()
+    {
+        PixelRect leftHalf = new(0, 0, 960, 1040);
+
+        StripPlacementResult result = StripGeometry.ComputeDocked(leftHalf, WorkArea, 96, stripGapDips: 4);
+
+        Assert.Equal(new PixelRect(0, 0, 960, 36), result.StripRect);
+        Assert.Equal(new PixelRect(0, 40, 960, 1040), result.NudgedWindowRect);
+    }
+
+    [Fact]
+    public void GroupMaximize_WithStripGap_ReservesStripPlusGapAtTop()
+    {
+        StripPlacementResult result = StripGeometry.ComputeReservedTop(WorkArea, 96, stripGapDips: 4);
+
+        Assert.Equal(new PixelRect(0, 0, 1920, 36), result.StripRect);
+        Assert.Equal(new PixelRect(0, 40, 1920, 1040), result.NudgedWindowRect);
+    }
 }

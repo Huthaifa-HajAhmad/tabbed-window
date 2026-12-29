@@ -5,7 +5,11 @@ namespace WindowsTabber.Core;
 /// </summary>
 public abstract record WindowEvent;
 
-public sealed record GroupWindowsRequested(TabMember Target, TabMember Incoming) : WindowEvent;
+public sealed record GroupWindowsRequested(
+    TabMember Target,
+    TabMember Incoming,
+    bool ActivateIncoming = false,
+    int? InsertIndex = null) : WindowEvent;
 
 public sealed record SwitchTabRequested(Guid GroupId, WindowIdentity Target) : WindowEvent;
 
@@ -41,3 +45,38 @@ public sealed record FullscreenChanged(WindowIdentity Window, bool IsFullscreen)
 public sealed record TitleChanged(WindowIdentity Window, string Title) : WindowEvent;
 
 public sealed record InactiveModeChanged(InactiveWindowMode NewMode) : WindowEvent;
+
+public sealed record ReorderTabRequested(Guid GroupId, WindowIdentity Window, int NewIndex) : WindowEvent;
+
+public sealed record GroupMinimized(WindowIdentity ActiveWindow) : WindowEvent;
+
+public sealed record GroupRestored(
+    WindowIdentity Window,
+    PixelRect Bounds,
+    uint Dpi,
+    PixelRect WorkArea) : WindowEvent;
+
+public sealed record NativeMaximizeObserved(
+    WindowIdentity Window,
+    PixelRect NormalBounds,
+    PixelRect WorkArea,
+    uint Dpi) : WindowEvent;
+
+public sealed record UngroupGroupRequested(Guid GroupId) : WindowEvent;
+
+public sealed record UngroupAllRequested : WindowEvent;
+
+public sealed record WindowResponsivenessChanged(WindowIdentity Window, bool IsUnresponsive) : WindowEvent;
+
+public sealed record ModalStateChanged(WindowIdentity Window, bool IsBlocked) : WindowEvent;
+
+public sealed record VirtualDesktopVisibilityChanged(Guid GroupId, bool IsOnCurrentDesktop) : WindowEvent;
+
+public sealed record StripGapChanged(int StripGapDips) : WindowEvent;
+
+public sealed record RecoverGroupRequested(
+    Guid GroupId,
+    IReadOnlyList<TabMember> Members,
+    WindowIdentity ActiveWindow,
+    bool IsGroupMaximized,
+    PixelRect? SavedRestoreRect) : WindowEvent;

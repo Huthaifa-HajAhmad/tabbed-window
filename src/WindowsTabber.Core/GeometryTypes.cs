@@ -39,46 +39,56 @@ public readonly record struct StripPlacementResult(PixelRect StripRect, PixelRec
 public static class StripGeometry
 {
     public const int StripHeightDips = 36;
+    public const int MaxStripGapDips = 12;
 
     public static int StripHeightPixels(uint dpi) => DpiScale.DipToPixels(StripHeightDips, dpi);
 
-    public static StripPlacementResult ComputeDocked(PixelRect windowRect, PixelRect workArea, uint dpi)
+    public static int StripGapPixels(int stripGapDips, uint dpi) =>
+        DpiScale.DipToPixels(Math.Clamp(stripGapDips, 0, MaxStripGapDips), dpi);
+
+    public static StripPlacementResult ComputeDocked(PixelRect windowRect, PixelRect workArea, uint dpi, int stripGapDips = 0)
     {
         int stripHeight = StripHeightPixels(dpi);
-        int desiredStripTop = windowRect.Top - stripHeight;
+        int gapPx = StripGapPixels(stripGapDips, dpi);
+        int totalReserve = stripHeight + gapPx;
+        int desiredStripTop = windowRect.Top - totalReserve;
 
         if (desiredStripTop >= workArea.Top)
         {
-            PixelRect strip = new(windowRect.Left, desiredStripTop, windowRect.Right, windowRect.Top);
+            PixelRect strip = new(windowRect.Left, desiredStripTop, windowRect.Right, windowRect.Top - gapPx);
             return new StripPlacementResult(strip, null);
         }
 
-        // Not enough space above the window, so clamp the strip to the top of the work area
-        // and nudge the window down so the strip never overlaps the window title bar.
+        // Not enough space above the window, so clamp the strip to the top of the work area,
+        // nudge the window down, and clamp its bottom edge so snapped windows stay above the taskbar.
         int clampedTop = workArea.Top;
-        int newWindowTop = clampedTop + stripHeight;
+        int newWindowTop = clampedTop + totalReserve;
         int shiftY = newWindowTop - windowRect.Top;
+        int clampedBottom = Math.Min(workArea.Bottom, windowRect.Bottom + shiftY);
 
-        PixelRect clampedStrip = new(windowRect.Left, clampedTop, windowRect.Right, newWindowTop);
-        PixelRect nudgedWindow = new(windowRect.Left, newWindowTop, windowRect.Right, windowRect.Bottom + shiftY);
+        PixelRect clampedStrip = new(windowRect.Left, clampedTop, windowRect.Right, clampedTop + stripHeight);
+        PixelRect nudgedWindow = new(windowRect.Left, newWindowTop, windowRect.Right, clampedBottom);
         return new StripPlacementResult(clampedStrip, nudgedWindow);
     }
 
-    public static StripPlacementResult ComputeReservedTop(PixelRect area, uint dpi)
+    public static StripPlacementResult ComputeReservedTop(PixelRect area, uint dpi, int stripGapDips = 0)
     {
         int stripHeight = StripHeightPixels(dpi);
-        int splitY = Math.Min(area.Bottom, area.Top + stripHeight);
-        PixelRect strip = new(area.Left, area.Top, area.Right, splitY);
-        PixelRect window = new(area.Left, splitY, area.Right, area.Bottom);
+        int gapPx = StripGapPixels(stripGapDips, dpi);
+        int stripBottom = Math.Min(area.Bottom, area.Top + stripHeight);
+        int windowTop = Math.Min(area.Bottom, stripBottom + gapPx);
+        PixelRect strip = new(area.Left, area.Top, area.Right, stripBottom);
+        PixelRect window = new(area.Left, windowTop, area.Right, area.Bottom);
         return new StripPlacementResult(strip, window);
     }
 
-    public static bool IsDropInTopZone(PixelRect targetRect, int x, int y, uint dpi)
+    public static bool IsDropInTopZone(PixelRect targetRect, int x, int y, uint dpi, int stripGapDips = 0)
     {
         int stripHeight = StripHeightPixels(dpi);
+        int gapPx = StripGapPixels(stripGapDips, dpi);
         PixelRect dropZone = new(
             targetRect.Left,
-            targetRect.Top - stripHeight,
+            targetRect.Top - stripHeight - gapPx,
             targetRect.Right,
             targetRect.Top + stripHeight);
         return dropZone.Contains(x, y);

@@ -2,6 +2,7 @@ using Microsoft.Win32;
 using Windows.UI;
 using Windows.Win32;
 using Windows.Win32.Graphics.Direct2D.Common;
+using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.Accessibility;
 using Windows.Win32.UI.WindowsAndMessaging;
 
@@ -9,7 +10,7 @@ namespace WindowsTabber.Strip;
 
 /// <summary>
 /// Cached Windows 11 appearance settings and high-contrast-safe colors for the tab strip.
-/// Refresh on WM_SETTINGCHANGE instead of reading the registry on every paint.
+/// Queries real system colors under High Contrast and refreshes on theme/system-color changes.
 /// </summary>
 internal sealed unsafe class StripTheme
 {
@@ -17,6 +18,12 @@ internal sealed unsafe class StripTheme
     public bool IsHighContrast { get; private set; }
     public bool IsTransparencyEnabled { get; private set; } = true;
     public bool AreAnimationsEnabled { get; private set; } = true;
+
+    private Color _hcWindow = Color.FromArgb(255, 0, 0, 0);
+    private Color _hcWindowText = Color.FromArgb(255, 255, 255, 255);
+    private Color _hcHighlight = Color.FromArgb(255, 0, 120, 215);
+    private Color _hcHighlightText = Color.FromArgb(255, 255, 255, 255);
+    private Color _hcGrayText = Color.FromArgb(255, 192, 192, 192);
 
     public StripTheme() => Refresh();
 
@@ -37,41 +44,81 @@ internal sealed unsafe class StripTheme
         bool ok = PInvoke.SystemParametersInfo(
             SYSTEM_PARAMETERS_INFO_ACTION.SPI_GETCLIENTAREAANIMATION, 0, &anim, 0);
         AreAnimationsEnabled = !ok || anim != 0;
+
+        if (IsHighContrast)
+        {
+            _hcWindow = ReadSysColor(SYS_COLOR_INDEX.COLOR_WINDOW);
+            _hcWindowText = ReadSysColor(SYS_COLOR_INDEX.COLOR_WINDOWTEXT);
+            _hcHighlight = ReadSysColor(SYS_COLOR_INDEX.COLOR_HIGHLIGHT);
+            _hcHighlightText = ReadSysColor(SYS_COLOR_INDEX.COLOR_HIGHLIGHTTEXT);
+            _hcGrayText = ReadSysColor(SYS_COLOR_INDEX.COLOR_GRAYTEXT);
+        }
     }
 
     public Color TintColor(byte alpha) =>
         IsHighContrast
-            ? (IsLight ? Color.FromArgb(255, 255, 255, 255) : Color.FromArgb(255, 0, 0, 0))
+            ? _hcWindow
             : (IsLight ? Color.FromArgb(alpha, 243, 243, 243) : Color.FromArgb(alpha, 32, 32, 32));
 
     public Color ActivePillFill =>
         IsHighContrast
-            ? Color.FromArgb(255, 0, 120, 215)
+            ? _hcHighlight
             : (IsLight ? Color.FromArgb(230, 255, 255, 255) : Color.FromArgb(225, 58, 58, 64));
 
     public Color ActivePillStroke =>
         IsHighContrast
-            ? Color.FromArgb(255, 255, 255, 255)
+            ? _hcHighlightText
             : (IsLight ? Color.FromArgb(24, 0, 0, 0) : Color.FromArgb(24, 255, 255, 255));
 
     public Color HoverPillFill =>
-        IsLight ? Color.FromArgb(16, 0, 0, 0) : Color.FromArgb(18, 255, 255, 255);
+        IsHighContrast
+            ? _hcHighlight
+            : (IsLight ? Color.FromArgb(16, 0, 0, 0) : Color.FromArgb(18, 255, 255, 255));
+
+    public Color AccentBorder =>
+        IsHighContrast ? _hcHighlight : Color.FromArgb(255, 124, 58, 237);
+
+    public D2D1_COLOR_F AccentColorF => ToD2D(AccentBorder);
 
     public D2D1_COLOR_F ActiveText =>
-        IsHighContrast && !IsLight ? new() { r = 1f, g = 1f, b = 1f, a = 1f }
+        IsHighContrast ? ToD2D(_hcHighlightText)
         : IsLight ? new() { r = 0.08f, g = 0.08f, b = 0.1f, a = 1f }
         : new() { r = 0.97f, g = 0.97f, b = 0.99f, a = 1f };
 
     // Darker light-theme grey (~0.27) and brighter dark-theme grey (~0.85) keep >= 4.5:1 contrast over glass.
     public D2D1_COLOR_F MutedText =>
-        IsLight ? new() { r = 0.27f, g = 0.27f, b = 0.30f, a = 1f }
+        IsHighContrast ? ToD2D(_hcWindowText)
+        : IsLight ? new() { r = 0.27f, g = 0.27f, b = 0.30f, a = 1f }
         : new() { r = 0.85f, g = 0.85f, b = 0.88f, a = 1f };
 
+    public D2D1_COLOR_F SubtleText =>
+        IsHighContrast ? ToD2D(_hcGrayText) : MutedText;
+
+    public D2D1_COLOR_F NoticeBg =>
+        IsHighContrast ? ToD2D(_hcWindow)
+        : IsLight ? new() { r = 0.16f, g = 0.16f, b = 0.20f, a = 0.92f }
+        : new() { r = 0.12f, g = 0.12f, b = 0.14f, a = 0.95f };
+
+    public D2D1_COLOR_F NoticeText =>
+        IsHighContrast ? ToD2D(_hcWindowText) : new() { r = 1f, g = 1f, b = 1f, a = 1f };
+
     public D2D1_COLOR_F CloseHoverFill =>
-        IsLight ? new() { r = 0f, g = 0f, b = 0f, a = 0.08f }
+        IsHighContrast ? ToD2D(_hcHighlight)
+        : IsLight ? new() { r = 0f, g = 0f, b = 0f, a = 0.08f }
         : new() { r = 1f, g = 1f, b = 1f, a = 0.11f };
 
     public static D2D1_COLOR_F WarningDot => new() { r = 0.95f, g = 0.62f, b = 0.08f, a = 1f };
 
-    public uint BorderColorRef => IsLight ? 0x00D0D0D0u : 0x004A4A4Au;
+    public uint BorderColorRef => IsHighContrast
+        ? (uint)((_hcWindowText.B << 16) | (_hcWindowText.G << 8) | _hcWindowText.R)
+        : (IsLight ? 0x00D0D0D0u : 0x004A4A4Au);
+
+    private static Color ReadSysColor(SYS_COLOR_INDEX index)
+    {
+        uint colorRef = PInvoke.GetSysColor(index);
+        return Color.FromArgb(255, (byte)(colorRef & 0xFF), (byte)((colorRef >> 8) & 0xFF), (byte)((colorRef >> 16) & 0xFF));
+    }
+
+    private static D2D1_COLOR_F ToD2D(Color c) =>
+        new() { r = c.R / 255f, g = c.G / 255f, b = c.B / 255f, a = c.A / 255f };
 }

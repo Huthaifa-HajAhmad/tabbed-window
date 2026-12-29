@@ -45,6 +45,13 @@ public sealed record RestoreWindowCommand(WindowIdentity Target) : EffectCommand
 
 public sealed record RestoreInactiveCommand(WindowIdentity Target, PixelRect Bounds) : EffectCommand;
 
+public sealed record RestoreForGroupMaximizeCommand(
+    WindowIdentity Target,
+    PixelRect MaximizedBounds,
+    PixelRect NormalBounds) : EffectCommand;
+
+public sealed record ModalBlockedFeedbackCommand(Guid GroupId, WindowIdentity ActiveWindow) : EffectCommand;
+
 public sealed record ActivateWindowCommand(WindowIdentity Target) : EffectCommand;
 
 public sealed record WriteJournalCommand(IReadOnlyList<TabGroup> Groups) : EffectCommand;

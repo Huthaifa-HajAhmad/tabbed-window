@@ -33,6 +33,9 @@ internal sealed class PendingCoordinator(
     private readonly Dictionary<nint, PendingRestoreBehind> _restores = [];
     private readonly Dictionary<Guid, PendingSwitch> _switches = [];
 
+    public bool IsManaging(nint hwnd) =>
+        _restores.ContainsKey(hwnd) || _switches.Values.Any(s => s.Target.Hwnd == hwnd);
+
     public void BeginRestoreBehind(WindowIdentity target, WindowIdentity active, PixelRect bounds)
     {
         if (!WindowInspector.IsWindowMinimized(target.Hwnd))

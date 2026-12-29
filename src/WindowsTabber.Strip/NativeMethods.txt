@@ -15,6 +15,7 @@ LoadCursor
 SetCapture
 ReleaseCapture
 GetModuleHandle
+GetSysColor
 DwmSetWindowAttribute
 DwmExtendFrameIntoClientArea
 SystemParametersInfo

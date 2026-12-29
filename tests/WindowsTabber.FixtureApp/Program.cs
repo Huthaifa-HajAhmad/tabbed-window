@@ -17,13 +17,21 @@ internal sealed partial class FixtureJsonContext : JsonSerializerContext;
 internal static unsafe class Program
 {
     public const uint HangMessage = 0x8001; // WM_APP + 1
+    public const uint ShowModalMessage = 0x8002; // WM_APP + 2
+    public const uint CloseModalMessage = 0x8003; // WM_APP + 3
     private const uint WmPaint = 0x000F;
     private const uint WmClose = 0x0010;
     private const uint WmDestroy = 0x0002;
     private const uint WmGetMinMaxInfo = 0x0024;
     private const string ClassName = "WindowsTabber.FixtureWindow";
+    private const string ModalClassName = "WindowsTabber.FixtureModal";
 
     private static FixtureOptions s_options = FixtureOptions.Parse([]);
+    private static HWND s_modalHwnd;
+    private static bool s_modalRegistered;
+
+    [DllImport("user32.dll", ExactSpelling = true)]
+    private static extern bool EnableWindow(nint hWnd, bool bEnable);
 
     [STAThread]
     private static int Main(string[] args)
@@ -135,12 +143,15 @@ internal static unsafe class Program
                     int duration = wParam.Value > 0 ? (int)wParam.Value : s_options.HangMs;
                     if (duration > 0) { Thread.Sleep(duration); }
                     return default;
+                case ShowModalMessage: OpenModal(hwnd); return default;
+                case CloseModalMessage: CloseModal(hwnd); return default;
                 case WmPaint: PaintWindow(hwnd); return default;
                 case WmClose:
                     if (s_options.VetoClose) { return default; }
+                    CloseModal(hwnd);
                     PInvoke.DestroyWindow(hwnd);
                     return default;
-                case WmDestroy: PInvoke.PostQuitMessage(0); return default;
+                case WmDestroy: CloseModal(hwnd); PInvoke.PostQuitMessage(0); return default;
                 default: return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
             }
         }
@@ -149,6 +160,42 @@ internal static unsafe class Program
             return PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
         }
     }
+
+    private static void OpenModal(HWND owner)
+    {
+        if (!s_modalHwnd.IsNull) { return; }
+        if (!s_modalRegistered)
+        {
+            fixed (char* name = ModalClassName)
+            {
+                WNDCLASSEXW cls = new()
+                {
+                    cbSize = (uint)sizeof(WNDCLASSEXW),
+                    lpfnWndProc = &ModalWndProc,
+                    hInstance = PInvoke.GetModuleHandle((PCWSTR)null),
+                    hCursor = PInvoke.LoadCursor(HINSTANCE.Null, PInvoke.IDC_ARROW),
+                    lpszClassName = name
+                };
+                if (PInvoke.RegisterClassEx(&cls) != 0) { s_modalRegistered = true; }
+            }
+        }
+        _ = EnableWindow((nint)owner.Value, false);
+        fixed (char* clsName = ModalClassName)
+        fixed (char* title = "Fixture Modal Dialog")
+        {
+            s_modalHwnd = PInvoke.CreateWindowEx(0, clsName, title, WINDOW_STYLE.WS_POPUP | WINDOW_STYLE.WS_CAPTION | WINDOW_STYLE.WS_VISIBLE, 260, 260, 320, 160, owner, HMENU.Null, PInvoke.GetModuleHandle((PCWSTR)null), null);
+        }
+    }
+
+    private static void CloseModal(HWND owner)
+    {
+        _ = EnableWindow((nint)owner.Value, true);
+        if (!s_modalHwnd.IsNull) { _ = PInvoke.DestroyWindow(s_modalHwnd); s_modalHwnd = HWND.Null; }
+    }
+
+    [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+    private static LRESULT ModalWndProc(HWND hwnd, uint msg, WPARAM wParam, LPARAM lParam) =>
+        PInvoke.DefWindowProc(hwnd, msg, wParam, lParam);
 
     private static void PaintWindow(HWND hwnd)
     {

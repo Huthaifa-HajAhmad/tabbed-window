@@ -138,7 +138,7 @@ internal static class BenchProbes
                 hwnds.Add(f.Hwnd);
             }
 
-            string args = $"--inactive-mode A --backdrop 3 --attach-hwnds {string.Join(',', hwnds)} --journal-path \"{journal}\" --ready-file \"{ready}\"";
+            string args = $"--inactive-mode A --backdrop 3 --no-tray --no-hotkeys --attach-hwnds {string.Join(',', hwnds)} --journal-path \"{journal}\" --ready-file \"{ready}\"";
             using Process agent = Process.Start(new ProcessStartInfo(AgentExe, args) { UseShellExecute = false, CreateNoWindow = true })
                 ?? throw new InvalidOperationException("Failed to start Agent.");
 

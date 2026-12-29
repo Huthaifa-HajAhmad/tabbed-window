@@ -71,6 +71,7 @@ internal sealed unsafe partial class StripAutomationHost
         {
             if (pRetVal is null) { return EPointer; }
             string title = string.IsNullOrWhiteSpace(item.Title) ? "Window" : item.Title;
+            if (item.IsUnresponsive) { title += " (Not responding)"; }
             *pRetVal = propertyId switch
             {
                 (int)UIA_PROPERTY_ID.UIA_ControlTypePropertyId => UiaVariant.FromInt((int)UIA_CONTROLTYPE_ID.UIA_TabItemControlTypeId),
@@ -128,6 +129,7 @@ internal sealed unsafe partial class StripAutomationHost
         {
             if (pRetVal is null) { return EPointer; }
             string title = string.IsNullOrWhiteSpace(item.Title) ? "Window" : item.Title;
+            if (item.IsUnresponsive) { title += " (Not responding)"; }
             *pRetVal = propertyId switch
             {
                 (int)UIA_PROPERTY_ID.UIA_ControlTypePropertyId => UiaVariant.FromInt((int)UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId),

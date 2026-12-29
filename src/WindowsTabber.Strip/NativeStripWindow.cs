@@ -10,36 +10,40 @@ namespace WindowsTabber.Strip;
 
 /// <summary>
 /// Plain Win32 non-activating popup window hosting a Windows.UI.Composition tab strip.
-/// Uses WS_EX_NOREDIRECTIONBITMAP to eliminate white flash on open and never takes focus.
+/// Supports horizontal reorder, vertical tear-off, middle-click close, overflow picker button,
+/// inline notices, and live High Contrast / reduced-motion theme refreshes.
 /// </summary>
 public sealed unsafe class NativeStripWindow : ITabStrip
 {
     private const uint WmMouseActivate = 0x0021, WmEraseBkgnd = 0x0014, WmSize = 0x0005, WmMouseMove = 0x0200, WmMouseLeave = 0x02A3;
-    private const uint WmLButtonDown = 0x0201, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203, WmCaptureChanged = 0x0215;
-    private const uint WmDpiChanged = 0x02E0, WmGetObject = 0x003D, WmSettingChange = 0x001A, WmDestroy = 0x0002;
-    private const int MaNoActivate = 3, DetachDragThresholdDip = 24, MoveDragThresholdDip = 4;
+    private const uint WmLButtonDown = 0x0201, WmLButtonUp = 0x0202, WmLButtonDblClk = 0x0203;
+    private const uint WmMButtonDown = 0x0207, WmMButtonUp = 0x0208, WmCaptureChanged = 0x0215;
+    private const uint WmDpiChanged = 0x02E0, WmGetObject = 0x003D, WmSettingChange = 0x001A, WmThemeChanged = 0x031A, WmSysColorChange = 0x0015, WmDestroy = 0x0002;
+    private const int MaNoActivate = 3;
 
     private static readonly Dictionary<nint, NativeStripWindow> s_instances = [];
-
     private readonly DispatcherQueueHost _host;
     private readonly CompositionStripRenderer _renderer;
     private readonly StripAutomationHost _automation;
+    private readonly StripInteractionState _drag = new();
     private readonly nint _hwnd;
-
     private TabStripViewModel _viewModel = new(Guid.Empty, [], false);
     private uint _dpi = DpiScale.BaselineDpi;
     private int _widthPx, _heightPx;
     private BackdropTier _requestedTier;
-    private int _pressedTabIndex = -1, _pressedCloseIndex = -1, _pressedStartX, _pressedStartY;
-    private bool _draggingEmpty, _dragEventStarted, _trackingLeave, _disposed;
+    private bool _trackingLeave, _disposed;
 
     public nint Hwnd => _hwnd;
     public BackdropTier ActiveBackdropTier => _renderer.ActiveBackdropTier;
     public BackdropResult LastBackdropResult { get; private set; }
+    public OverflowLayoutResult CurrentOverflow => _renderer.CurrentOverflow;
 
     public event Action<WindowIdentity>? TabSelected;
     public event Action<WindowIdentity>? TabCloseRequested;
     public event Action<WindowIdentity>? TabDetachRequested;
+    public event Action<WindowIdentity, int, int>? TabTearOffRequested;
+    public event Action<WindowIdentity, int>? TabReorderRequested;
+    public event Action<PixelRect>? OverflowRequested;
     public event Action? MaximizeToggleRequested;
     public event Action<int, int>? StripDragStarted;
     public event Action<int, int>? StripDragMoved;
@@ -68,11 +72,7 @@ public sealed unsafe class NativeStripWindow : ITabStrip
             _renderer.Resize(_widthPx, _heightPx, _dpi);
             LastBackdropResult = _renderer.ApplyBackdrop(_hwnd, backdropTier);
         }
-        catch
-        {
-            Dispose();
-            throw;
-        }
+        catch { Dispose(); throw; }
     }
 
     public void UpdateState(TabStripViewModel viewModel)
@@ -101,11 +101,12 @@ public sealed unsafe class NativeStripWindow : ITabStrip
     public void SetVisible(bool visible) =>
         PInvoke.ShowWindow((HWND)_hwnd, visible ? SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE : SHOW_WINDOW_CMD.SW_HIDE);
 
-    public void SetBackdropTier(BackdropTier tier)
-    {
-        _requestedTier = tier;
-        LastBackdropResult = _renderer.ApplyBackdrop(_hwnd, tier);
-    }
+    public void SetBackdropTier(BackdropTier tier) { _requestedTier = tier; LastBackdropResult = _renderer.ApplyBackdrop(_hwnd, tier); }
+    public void SetDropInsertIndex(int? index) => _renderer.SetDropInsertIndex(index);
+    public void ShowNotice(string message, int durationMs = 2000) => _renderer.ShowNotice(message, durationMs);
+    public void ClearExpiredNotice() => _renderer.ClearExpiredNotice();
+    public void SetIconBitmap(string iconKey, IconBitmapData? bitmap) => _renderer.SetIconBitmap(iconKey, bitmap);
+    public PixelRect GetOverflowButtonScreenRect() => StripWindowInterop.ToScreenRect(_hwnd, _renderer.GetOverflowButtonRectPixels());
 
     public void Dispose()
     {
@@ -131,11 +132,15 @@ public sealed unsafe class NativeStripWindow : ITabStrip
             case WmMouseActivate: return (LRESULT)MaNoActivate;
             case WmEraseBkgnd: return (LRESULT)1;
             case WmGetObject: return _automation.HandleWmGetObject(wParam, lParam);
-            case WmSettingChange: LastBackdropResult = _renderer.ApplyBackdrop(_hwnd, _requestedTier); return default;
+            case WmSettingChange or WmThemeChanged or WmSysColorChange:
+                LastBackdropResult = _renderer.ApplyBackdrop(_hwnd, _requestedTier);
+                return default;
             case WmMouseMove: HandleMouseMove(lParam); return default;
-            case WmMouseLeave: _trackingLeave = false; _renderer.SetHover(-1, false); return default;
+            case WmMouseLeave: _trackingLeave = false; _renderer.SetHover(-1, false, false); return default;
             case WmLButtonDown: HandleLeftDown(lParam); return default;
             case WmLButtonUp: HandleLeftUp(lParam); return default;
+            case WmMButtonDown: HandleMiddleDown(lParam); return default;
+            case WmMButtonUp: HandleMiddleUp(lParam); return default;
             case WmLButtonDblClk: MaximizeToggleRequested?.Invoke(); return default;
             case WmCaptureChanged: HandleCaptureChanged(); return default;
             case WmSize:
@@ -165,83 +170,109 @@ public sealed unsafe class NativeStripWindow : ITabStrip
 
         int x = unchecked((short)(lParam.Value & 0xFFFF));
         int y = unchecked((short)((lParam.Value >> 16) & 0xFFFF));
-        if (_draggingEmpty)
+        if (_drag.DraggingEmpty) { HandleEmptyDragMove(x, y); return; }
+        if (_drag.PressedTabIndex >= 0)
         {
-            HandleEmptyDragMove(x, y);
+            if (_drag.UpdateTabDrag(x, y, _renderer.CurrentOverflow, _viewModel.Items.Count, _dpi))
+            {
+                _renderer.SetReorderInsertIndex(_drag.ReorderInsertIndex);
+            }
             return;
         }
 
         StripHitResult hit = _renderer.HitTest(x, y);
-        _renderer.SetHover(hit.TabIndex, hit.IsCloseButton);
+        _renderer.SetHover(hit.TabIndex, hit.IsCloseButton, hit.IsOverflowButton);
     }
 
     private void HandleLeftDown(LPARAM lParam)
     {
         int x = unchecked((short)(lParam.Value & 0xFFFF));
         int y = unchecked((short)((lParam.Value >> 16) & 0xFFFF));
-        _pressedStartX = x;
-        _pressedStartY = y;
+        _drag.StartX = x;
+        _drag.StartY = y;
         StripHitResult hit = _renderer.HitTest(x, y);
-
-        if (hit.IsEmptySpace)
-        {
-            _draggingEmpty = true;
-            _dragEventStarted = false;
-            PInvoke.SetCapture((HWND)_hwnd);
-            return;
-        }
-
+        if (hit.IsOverflowButton) { OverflowRequested?.Invoke(GetOverflowButtonScreenRect()); return; }
+        if (hit.IsEmptySpace) { _drag.DraggingEmpty = true; _drag.DragEventStarted = false; PInvoke.SetCapture((HWND)_hwnd); return; }
         if (hit.TabIndex < 0 || hit.TabIndex >= _viewModel.Items.Count) { return; }
-        if (hit.IsCloseButton) { _pressedCloseIndex = hit.TabIndex; PInvoke.SetCapture((HWND)_hwnd); return; }
-
-        _pressedTabIndex = hit.TabIndex;
+        if (hit.IsCloseButton) { _drag.PressedCloseIndex = hit.TabIndex; PInvoke.SetCapture((HWND)_hwnd); return; }
+        _drag.PressedTabIndex = hit.TabIndex;
         PInvoke.SetCapture((HWND)_hwnd);
-        TabSelected?.Invoke(_viewModel.Items[hit.TabIndex].Identity);
+        if (_viewModel.Items[hit.TabIndex].IsActive) { TabSelected?.Invoke(_viewModel.Items[hit.TabIndex].Identity); }
     }
 
     private void HandleLeftUp(LPARAM lParam)
     {
         int x = unchecked((short)(lParam.Value & 0xFFFF));
         int y = unchecked((short)((lParam.Value >> 16) & 0xFFFF));
-        if (_draggingEmpty)
-        {
-            _draggingEmpty = false;
-            PInvoke.ReleaseCapture();
-            if (_dragEventStarted) { _dragEventStarted = false; StripDragEnded?.Invoke(); }
-            return;
-        }
+        if (_drag.DraggingEmpty) { bool s = _drag.DragEventStarted; _drag.Reset(); PInvoke.ReleaseCapture(); if (s) { StripDragEnded?.Invoke(); } return; }
+        if (_drag.PressedCloseIndex >= 0) { int idx = _drag.PressedCloseIndex; _drag.Reset(); PInvoke.ReleaseCapture(); StripHitResult hit = _renderer.HitTest(x, y); if (hit.IsCloseButton && hit.TabIndex == idx && idx < _viewModel.Items.Count) { TabCloseRequested?.Invoke(_viewModel.Items[idx].Identity); } return; }
+        if (_drag.PressedTabIndex >= 0) { FinishTabDrag(x, y); }
+    }
 
-        if (_pressedCloseIndex >= 0)
-        {
-            int idx = _pressedCloseIndex;
-            _pressedCloseIndex = -1;
-            PInvoke.ReleaseCapture();
-            StripHitResult hit = _renderer.HitTest(x, y);
-            if (hit.IsCloseButton && hit.TabIndex == idx && idx < _viewModel.Items.Count) { TabCloseRequested?.Invoke(_viewModel.Items[idx].Identity); }
-            return;
-        }
-
-        if (_pressedTabIndex < 0) { return; }
-        int index = _pressedTabIndex;
-        _pressedTabIndex = -1;
+    private void FinishTabDrag(int clientX, int clientY)
+    {
+        int index = _drag.PressedTabIndex;
+        bool tearOff = _drag.IsTearingOff;
+        bool reorder = _drag.IsReordering;
+        int? insert = _drag.ReorderInsertIndex;
+        _drag.Reset();
+        _renderer.SetReorderInsertIndex(null);
         PInvoke.ReleaseCapture();
-        if (Math.Abs(y - _pressedStartY) >= DpiScale.DipToPixels(DetachDragThresholdDip, _dpi) && index < _viewModel.Items.Count)
+        if (index < 0 || index >= _viewModel.Items.Count) { return; }
+
+        WindowIdentity id = _viewModel.Items[index].Identity;
+        if (tearOff)
         {
-            TabDetachRequested?.Invoke(_viewModel.Items[index].Identity);
+            System.Drawing.Point pt = new(clientX, clientY);
+            PInvoke.ClientToScreen((HWND)_hwnd, &pt);
+            if (TabTearOffRequested is not null) { TabTearOffRequested.Invoke(id, pt.X, pt.Y); }
+            else { TabDetachRequested?.Invoke(id); }
         }
+        else if (reorder && insert is { } rawTarget)
+        {
+            int newIndex = rawTarget > index ? rawTarget - 1 : rawTarget;
+            if (newIndex != index) { TabReorderRequested?.Invoke(id, Math.Clamp(newIndex, 0, _viewModel.Items.Count - 1)); }
+        }
+        else if (!_viewModel.Items[index].IsActive)
+        {
+            TabSelected?.Invoke(id);
+        }
+    }
+
+    private void HandleMiddleDown(LPARAM lParam)
+    {
+        int x = unchecked((short)(lParam.Value & 0xFFFF));
+        int y = unchecked((short)((lParam.Value >> 16) & 0xFFFF));
+        StripHitResult hit = _renderer.HitTest(x, y);
+        if (hit.TabIndex >= 0 && hit.TabIndex < _viewModel.Items.Count)
+        {
+            _drag.PressedMiddleIndex = hit.TabIndex;
+            PInvoke.SetCapture((HWND)_hwnd);
+        }
+    }
+
+    private void HandleMiddleUp(LPARAM lParam)
+    {
+        if (_drag.PressedMiddleIndex < 0) { return; }
+        int idx = _drag.PressedMiddleIndex;
+        _drag.PressedMiddleIndex = -1;
+        PInvoke.ReleaseCapture();
+        int x = unchecked((short)(lParam.Value & 0xFFFF));
+        int y = unchecked((short)((lParam.Value >> 16) & 0xFFFF));
+        StripHitResult hit = _renderer.HitTest(x, y);
+        if (hit.TabIndex == idx && idx < _viewModel.Items.Count) { TabCloseRequested?.Invoke(_viewModel.Items[idx].Identity); }
     }
 
     private void HandleEmptyDragMove(int clientX, int clientY)
     {
-        int dx = clientX - _pressedStartX;
-        int dy = clientY - _pressedStartY;
-        if (!_dragEventStarted && (Math.Abs(dx) >= DpiScale.DipToPixels(MoveDragThresholdDip, _dpi) || Math.Abs(dy) >= DpiScale.DipToPixels(MoveDragThresholdDip, _dpi)))
+        int threshold = DpiScale.DipToPixels(StripInteractionState.MoveDragThresholdDip, _dpi);
+        if (!_drag.DragEventStarted && (Math.Abs(clientX - _drag.StartX) >= threshold || Math.Abs(clientY - _drag.StartY) >= threshold))
         {
-            _dragEventStarted = true;
-            StripDragStarted?.Invoke(_pressedStartX, _pressedStartY);
+            _drag.DragEventStarted = true;
+            StripDragStarted?.Invoke(_drag.StartX, _drag.StartY);
         }
 
-        if (_dragEventStarted)
+        if (_drag.DragEventStarted)
         {
             System.Drawing.Point pt = new(clientX, clientY);
             PInvoke.ClientToScreen((HWND)_hwnd, &pt);
@@ -251,13 +282,9 @@ public sealed unsafe class NativeStripWindow : ITabStrip
 
     private void HandleCaptureChanged()
     {
-        _pressedTabIndex = -1;
-        _pressedCloseIndex = -1;
-        _draggingEmpty = false;
-        if (_dragEventStarted)
-        {
-            _dragEventStarted = false;
-            StripDragEnded?.Invoke();
-        }
+        bool started = _drag.DragEventStarted;
+        _drag.Reset();
+        _renderer.SetReorderInsertIndex(null);
+        if (started) { StripDragEnded?.Invoke(); }
     }
 }

@@ -36,7 +36,8 @@ public sealed record TabMember(
     PixelRect Bounds,
     uint Dpi,
     PixelRect WorkArea,
-    bool IsMinimized = false);
+    bool IsMinimized = false,
+    bool IsUnresponsive = false);
 
 public sealed record TabGroup(
     Guid Id,
@@ -45,8 +46,14 @@ public sealed record TabGroup(
     GroupDisplayMode DisplayMode,
     PixelRect? SavedRestoreRect = null,
     WindowIdentity? PendingActiveWindow = null,
-    bool IsDragging = false)
+    bool IsDragging = false,
+    bool IsMinimizedHidden = false,
+    bool IsDesktopHidden = false,
+    bool IsModalBlocked = false)
 {
+    public bool ShouldHideStrip =>
+        DisplayMode == GroupDisplayMode.FullscreenHidden || IsMinimizedHidden || IsDesktopHidden;
+
     public TabMember? FindMember(WindowIdentity id)
     {
         for (int i = 0; i < Members.Count; i++)
@@ -66,10 +73,13 @@ public sealed record TabGroup(
 
 public sealed record AppState(
     InactiveWindowMode InactiveMode,
-    IReadOnlyList<TabGroup> Groups)
+    IReadOnlyList<TabGroup> Groups,
+    int StripGapDips = 0)
 {
-    public static AppState Create(InactiveWindowMode mode = InactiveWindowMode.Stacked) =>
-        new(mode, []);
+    public static AppState Create(
+        InactiveWindowMode mode = InactiveWindowMode.AlwaysMinimized,
+        int stripGapDips = 0) =>
+        new(mode, [], Math.Clamp(stripGapDips, 0, StripGeometry.MaxStripGapDips));
 
     public TabGroup? FindGroupById(Guid groupId)
     {

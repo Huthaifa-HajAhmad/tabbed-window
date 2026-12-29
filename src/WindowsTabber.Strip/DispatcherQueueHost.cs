@@ -27,6 +27,7 @@ public sealed unsafe class DispatcherQueueHost : IDisposable
 
     public Compositor Compositor { get; } = null!;
     public CompositionGraphicsDevice GraphicsDevice { get; } = null!;
+    public bool IsSoftwareRenderer { get; private set; }
     internal IDWriteFactory* DWriteFactory => _dwriteFactory;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -35,14 +36,17 @@ public sealed unsafe class DispatcherQueueHost : IDisposable
     [DllImport("CoreMessaging.dll", ExactSpelling = true)]
     private static extern int CreateDispatcherQueueController(DispatcherQueueOptions options, out nint dispatcherQueueController);
 
-    public DispatcherQueueHost()
+    public DispatcherQueueHost() : this(forceWarp: false) { }
+
+    public DispatcherQueueHost(bool forceWarp)
     {
         try
         {
             DispatcherQueueOptions options = new() { Size = sizeof(DispatcherQueueOptions), ThreadType = DqTypeThreadCurrent, ApartmentType = DqtatComNone };
             Marshal.ThrowExceptionForHR(CreateDispatcherQueueController(options, out _queueController));
             Compositor = new Compositor();
-            _d3dDevice = CreateD3DDevice();
+            _d3dDevice = CreateD3DDevice(forceWarp, out bool isWarp);
+            IsSoftwareRenderer = isWarp;
             _d2dDevice = CreateD2DDevice(_d3dDevice);
             _dwriteFactory = CreateDWriteFactory();
             GraphicsDevice = CompositionInterop.CreateGraphicsDevice(Compositor, (nint)_d2dDevice);
@@ -78,18 +82,39 @@ public sealed unsafe class DispatcherQueueHost : IDisposable
         if (_queueController != 0) { Marshal.Release(_queueController); _queueController = 0; }
     }
 
-    private static ID3D11Device* CreateD3DDevice()
+    private static ID3D11Device* CreateD3DDevice(bool forceWarp, out bool isWarp)
     {
-        D3D_FEATURE_LEVEL[] levels = [D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_0];
+        D3D_FEATURE_LEVEL[] levels =
+        [
+            D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_1,
+            D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_0,
+            D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_10_1,
+            D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_10_0
+        ];
+        if (!forceWarp)
+        {
+            ID3D11Device* hw = TryCreateDevice(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_HARDWARE, levels, out _);
+            if (hw is not null) { isWarp = false; return hw; }
+        }
+
+        // Fall back to the software WARP rasterizer when hardware Direct3D 11 creation fails.
+        ID3D11Device* warp = TryCreateDevice(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP, levels, out Windows.Win32.Foundation.HRESULT hr);
+        if (warp is null) { hr.ThrowOnFailure(); }
+        isWarp = true;
+        return warp;
+    }
+
+    private static ID3D11Device* TryCreateDevice(D3D_DRIVER_TYPE driver, D3D_FEATURE_LEVEL[] levels, out Windows.Win32.Foundation.HRESULT hr)
+    {
         D3D_FEATURE_LEVEL achieved = default;
         ID3D11Device* d3d = null;
         fixed (D3D_FEATURE_LEVEL* pLevels = levels)
         {
-            PInvoke.D3D11CreateDevice(
-                null, D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_HARDWARE, Windows.Win32.Foundation.HMODULE.Null,
-                D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT, pLevels, (uint)levels.Length, 7, &d3d, &achieved, null).ThrowOnFailure();
+            hr = PInvoke.D3D11CreateDevice(
+                null, driver, Windows.Win32.Foundation.HMODULE.Null,
+                D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT, pLevels, (uint)levels.Length, 7, &d3d, &achieved, null);
         }
-        return d3d;
+        return hr.Succeeded ? d3d : null;
     }
 
     private static ID2D1Device* CreateD2DDevice(ID3D11Device* d3dDevice)
