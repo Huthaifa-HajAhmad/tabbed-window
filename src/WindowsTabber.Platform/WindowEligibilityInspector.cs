@@ -39,7 +39,8 @@ public sealed record GroupableWindowInfo(
     string ProcessName,
     PixelRect Bounds,
     uint Dpi,
-    PixelRect WorkArea);
+    PixelRect WorkArea,
+    string? ExecutablePath = null);
 
 /// <summary>
 /// Non-blocking eligibility, modal-dialog, input-state, and Z-order (front-to-back window stacking) checks.

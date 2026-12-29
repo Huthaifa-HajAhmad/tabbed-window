@@ -43,7 +43,7 @@ internal static class GroupReducerGrouping
     {
         Guid groupId = Guid.NewGuid();
         StripPlacementResult placement = StripGeometry.ComputeDocked(
-            evt.Target.Bounds, evt.Target.WorkArea, evt.Target.Dpi, state.StripGapDips);
+            evt.Target.Bounds, evt.Target.WorkArea, evt.Target.Dpi, state.StripGapDips, state.StripHeightDips);
         PixelRect activeBounds = placement.NudgedWindowRect ?? evt.Target.Bounds;
         bool minimizeInactive = state.InactiveMode == InactiveWindowMode.AlwaysMinimized;
         TabMember activeMember = evt.ActivateIncoming
@@ -52,7 +52,8 @@ internal static class GroupReducerGrouping
         TabMember inactiveMember = evt.ActivateIncoming
             ? evt.Target with { Bounds = activeBounds, IsMinimized = minimizeInactive }
             : evt.Incoming with { IsMinimized = minimizeInactive };
-        TabMember[] ordered = evt.ActivateIncoming ? [inactiveMember, activeMember] : [activeMember, inactiveMember];
+        List<TabMember> ordered = GroupReducerV1.NormalizePinnedPrefix(
+            evt.ActivateIncoming ? [inactiveMember, activeMember] : [activeMember, inactiveMember]);
 
         TabGroup group = new(groupId, ordered, activeMember.Identity, GroupDisplayMode.Normal);
         AppState next = state with { Groups = [.. state.Groups, group] };
@@ -94,7 +95,7 @@ internal static class GroupReducerGrouping
         List<TabMember> updatedMembers = InsertMember(baseMembers, promoted, insertIndex);
         TabGroup promotedGroup = group with { Members = updatedMembers, ActiveWindow = promoted.Identity, PendingActiveWindow = null };
         AppState promotedState = GroupReducerActions.ReplaceGroup(state, promotedGroup);
-        StripPlacementResult placement = GroupReducerActions.ComputeStripForGroup(promotedGroup, activeNow.Bounds, activeNow.Dpi, activeNow.WorkArea, state.StripGapDips);
+        StripPlacementResult placement = GroupReducerActions.ComputeStripForGroup(promotedGroup, activeNow.Bounds, activeNow.Dpi, activeNow.WorkArea, state.StripGapDips, state.StripHeightDips);
 
         commands.Add(new WriteJournalCommand(promotedState.Groups));
         if (incoming.Bounds != activeNow.Bounds) { commands.Add(new MoveWindowCommand(promoted.Identity, activeNow.Bounds)); }
@@ -107,13 +108,16 @@ internal static class GroupReducerGrouping
     private static List<TabMember> InsertMember(IReadOnlyList<TabMember> existing, TabMember member, int? insertIndex)
     {
         List<TabMember> list = [.. existing];
+        int pinnedCount = GroupReducerV1.CountLeadingPinned(list);
+        int minSlot = member.IsPinned ? 0 : pinnedCount;
+        int maxSlot = member.IsPinned ? pinnedCount : list.Count;
         if (insertIndex is { } raw)
         {
-            list.Insert(Math.Clamp(raw, 0, list.Count), member);
+            list.Insert(Math.Clamp(raw, minSlot, maxSlot), member);
         }
         else
         {
-            list.Add(member);
+            list.Insert(maxSlot, member);
         }
 
         return list;

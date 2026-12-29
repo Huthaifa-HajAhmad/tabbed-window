@@ -6,6 +6,9 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="WindowsTabber.Integration.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\WindowsTabber.Core\WindowsTabber.Core.csproj" />
     <ProjectReference Include="..\WindowsTabber.Platform\WindowsTabber.Platform.csproj" />
     <ProjectReference Include="..\WindowsTabber.Strip\WindowsTabber.Strip.csproj" />

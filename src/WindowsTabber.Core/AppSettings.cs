@@ -24,7 +24,8 @@ public sealed record HotkeyConfig(
     string GroupWith,
     string ShowOverflow,
     string DetachTab,
-    string UngroupGroup)
+    string UngroupGroup,
+    string CommandPalette = "Win+Alt+Space")
 {
     public static HotkeyConfig Default { get; } = new(
         NextTab: "Win+Alt+PgDn",
@@ -34,12 +35,13 @@ public sealed record HotkeyConfig(
         GroupWith: "Win+Alt+J",
         ShowOverflow: "Win+Alt+O",
         DetachTab: "Win+Alt+U",
-        UngroupGroup: string.Empty);
+        UngroupGroup: string.Empty,
+        CommandPalette: "Win+Alt+Space");
 }
 
 /// <summary>
 /// Versioned user settings stored in %LOCALAPPDATA%\WindowsTabber\settings.json.
-/// Defaults match the locked Phase 0/1 decisions.
+/// Defaults match the locked Phase 0/1/2 decisions.
 /// </summary>
 public sealed record AppSettings(
     int Version,
@@ -48,9 +50,15 @@ public sealed record AppSettings(
     int StripGapDips,
     GroupingModifier GroupingModifier,
     IReadOnlyList<string> ExcludedProcesses,
-    HotkeyConfig Hotkeys)
+    HotkeyConfig Hotkeys,
+    TabStripStyle TabStyle = TabStripStyle.Pill,
+    int TintOpacityPercent = 75,
+    string? AccentColorHex = null,
+    bool HoverPreviewsEnabled = true,
+    bool AutoGroupingEnabled = false,
+    IReadOnlyList<AutoGroupingRule>? AutoGroupingRules = null)
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     public static AppSettings Default { get; } = new(
         Version: CurrentVersion,
@@ -59,7 +67,13 @@ public sealed record AppSettings(
         StripGapDips: 0,
         GroupingModifier: GroupingModifier.Ctrl,
         ExcludedProcesses: ProcessExclusionMatcher.DefaultExcludedProcesses,
-        Hotkeys: HotkeyConfig.Default);
+        Hotkeys: HotkeyConfig.Default,
+        TabStyle: TabStripStyle.Pill,
+        TintOpacityPercent: 75,
+        AccentColorHex: null,
+        HoverPreviewsEnabled: true,
+        AutoGroupingEnabled: false,
+        AutoGroupingRules: []);
 }
 
 public sealed record SettingsValidationResult(AppSettings Settings, IReadOnlyList<string> Warnings);
@@ -82,7 +96,7 @@ public static class AppSettingsValidator
             return new SettingsValidationResult(AppSettings.Default, warnings);
         }
 
-        if (raw.Version != AppSettings.CurrentVersion)
+        if (raw.Version is not 1 and not AppSettings.CurrentVersion)
         {
             warnings.Add($"Settings version {raw.Version} normalized to {AppSettings.CurrentVersion}.");
         }
@@ -93,8 +107,14 @@ public static class AppSettingsValidator
         GroupingModifier modifier = ValidateModifier(raw.GroupingModifier, rawGroupingModifier, warnings);
         IReadOnlyList<string> excluded = ValidateExcludedProcesses(raw.ExcludedProcesses);
         HotkeyConfig hotkeys = ValidateHotkeys(raw.Hotkeys, warnings);
+        TabStripStyle tabStyle = ValidateTabStyle(raw.TabStyle, warnings);
+        int tintOpacity = ValidateTintOpacity(raw.TintOpacityPercent, warnings);
+        string? accentHex = ValidateAccentHex(raw.AccentColorHex, warnings);
+        IReadOnlyList<AutoGroupingRule> rules = ValidateRules(raw.AutoGroupingRules, warnings);
 
-        AppSettings clean = new(AppSettings.CurrentVersion, mode, tier, gap, modifier, excluded, hotkeys);
+        AppSettings clean = new(
+            AppSettings.CurrentVersion, mode, tier, gap, modifier, excluded, hotkeys,
+            tabStyle, tintOpacity, accentHex, raw.HoverPreviewsEnabled, raw.AutoGroupingEnabled, rules);
         return new SettingsValidationResult(clean, warnings);
     }
 
@@ -177,7 +197,58 @@ public static class AppSettingsValidator
             GroupWith: NormalizeHotkey("groupWith", raw.GroupWith, def.GroupWith, warnings),
             ShowOverflow: NormalizeHotkey("showOverflow", raw.ShowOverflow, def.ShowOverflow, warnings),
             DetachTab: NormalizeHotkey("detachTab", raw.DetachTab, def.DetachTab, warnings),
-            UngroupGroup: raw.UngroupGroup?.Trim() ?? string.Empty);
+            UngroupGroup: raw.UngroupGroup?.Trim() ?? string.Empty,
+            CommandPalette: NormalizeHotkey("commandPalette", raw.CommandPalette, def.CommandPalette, warnings));
+    }
+
+    private static TabStripStyle ValidateTabStyle(TabStripStyle value, List<string> warnings)
+    {
+        if (Enum.IsDefined(value)) { return value; }
+        warnings.Add($"Invalid tabStyle '{value}'; fell back to Pill.");
+        return TabStripStyle.Pill;
+    }
+
+    private static int ValidateTintOpacity(int value, List<string> warnings)
+    {
+        int clamped = Math.Clamp(value, 0, 100);
+        if (clamped != value)
+        {
+            warnings.Add($"tintOpacityPercent {value} clamped to {clamped} (allowed: 0..100).");
+        }
+
+        return clamped;
+    }
+
+    private static string? ValidateAccentHex(string? raw, List<string> warnings)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) { return null; }
+        if (TabColorValidator.TryNormalizeHex(raw, out string? normalized)) { return normalized; }
+        warnings.Add($"Invalid accentColorHex '{raw}'; fell back to default accent.");
+        return null;
+    }
+
+    private static List<AutoGroupingRule> ValidateRules(IReadOnlyList<AutoGroupingRule>? raw, List<string> warnings)
+    {
+        if (raw is null || raw.Count == 0) { return []; }
+        List<AutoGroupingRule> clean = [];
+        HashSet<Guid> seenIds = [];
+        for (int i = 0; i < raw.Count; i++)
+        {
+            AutoGroupingRule r = raw[i];
+            string? proc = ProcessExclusionMatcher.NormalizeEntry(r.ProcessName);
+            string? title = string.IsNullOrWhiteSpace(r.TitleContains) ? null : r.TitleContains.Trim();
+            if (proc is null && title is null)
+            {
+                warnings.Add($"Skipped empty auto-grouping rule '{r.Name}'.");
+                continue;
+            }
+
+            Guid id = r.Id == Guid.Empty || !seenIds.Add(r.Id) ? Guid.NewGuid() : r.Id;
+            string name = string.IsNullOrWhiteSpace(r.Name) ? (proc ?? title ?? "Rule") : r.Name.Trim();
+            clean.Add(new AutoGroupingRule(id, name, r.Enabled, proc, title));
+        }
+
+        return clean;
     }
 
     private static string NormalizeHotkey(string name, string? raw, string fallback, List<string> warnings)

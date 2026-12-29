@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text.Json;
 using WindowsTabber.Core;
+using WindowsTabber.Platform;
 
 namespace WindowsTabber.Bench;
 
@@ -94,21 +95,31 @@ internal static class Program
         Directory.CreateDirectory(dir);
         string readyPath = Path.Combine(dir, "ready.json");
         string journalPath = Path.Combine(dir, "journal.json");
+        string pipeName = $"wt-aot-pipe-{Guid.NewGuid():N}";
 
         try
         {
-            string args = $"--inactive-mode A --backdrop 1 --no-tray --no-hotkeys --attach-hwnds {a.Hwnd},{b.Hwnd} --journal-path \"{journalPath}\" --ready-file \"{readyPath}\" --exit-after-ms 600";
+            string args = $"--inactive-mode A --backdrop 1 --no-tray --no-hotkeys --pipe-name \"{pipeName}\" --attach-hwnds {a.Hwnd},{b.Hwnd} --journal-path \"{journalPath}\" --ready-file \"{readyPath}\" --exit-after-ms 1500";
             using Process run = Process.Start(new ProcessStartInfo(exePath, args) { UseShellExecute = false, CreateNoWindow = true })
                 ?? throw new InvalidOperationException("Failed to launch AOT binary.");
+
+            long waitReady = Environment.TickCount64 + 4000;
+            while (!File.Exists(readyPath) && Environment.TickCount64 < waitReady && !run.HasExited) { Thread.Sleep(25); }
+
+            AgentIpcClient client = new(pipeName);
+            IpcResponse ping = client.SendAsync(new IpcRequest(IpcActions.Ping), timeoutMs: 2000).GetAwaiter().GetResult();
+            IpcResponse status = client.SendAsync(new IpcRequest(IpcActions.GetStatus), timeoutMs: 2000).GetAwaiter().GetResult();
+            bool ipcOk = ping.Ok && status.Ok && (status.Status?.ActiveGroupCount ?? 0) >= 1;
+
             bool exited = run.WaitForExit(6000);
             if (!exited) { run.Kill(entireProcessTree: true); }
             bool createdStrip = File.Exists(readyPath)
                 && File.ReadAllText(readyPath) is string readyJson
                 && readyJson.Contains("StripHwnds", StringComparison.Ordinal)
                 && !readyJson.Contains("\"StripHwnds\":[]", StringComparison.Ordinal);
-            return exited && run.ExitCode == 0 && createdStrip
-                ? $"Native AOT publish and live-strip smoke run succeeded ({sizeMb:F2} MB)."
-                : $"Native AOT published ({sizeMb:F2} MB) but live-strip smoke run exited={exited} code={(exited ? run.ExitCode : -1)} strip={createdStrip}.";
+            return exited && run.ExitCode == 0 && createdStrip && ipcOk
+                ? $"Native AOT publish, live-strip, and same-user named-pipe round trip succeeded ({sizeMb:F2} MB)."
+                : $"Native AOT published ({sizeMb:F2} MB) but smoke exited={exited} code={(exited ? run.ExitCode : -1)} strip={createdStrip} ipc={ipcOk} err={ping.Error ?? status.Error}.";
         }
         finally
         {

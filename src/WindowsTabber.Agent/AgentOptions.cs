@@ -17,7 +17,9 @@ internal sealed record AgentOptions(
     string? JournalPath,
     string? SettingsPath,
     string? ReadyFilePath,
-    int ExitAfterMs)
+    int ExitAfterMs,
+    string? PipeName = null,
+    string? WorkspacesPath = null)
 {
     public static AgentOptions Parse(string[] args)
     {
@@ -45,7 +47,7 @@ internal sealed record AgentOptions(
         private int _stripGap, _exitAfterMs;
         private bool _modeSpec, _backdropSpec, _gapSpec, _demo, _noTray, _noHotkeys;
         private readonly List<nint> _hwnds = [];
-        private string? _journalPath, _settingsPath, _readyFile;
+        private string? _journalPath, _settingsPath, _readyFile, _pipeName, _workspacesPath;
 
         public bool ApplyOption(string arg, string? value)
         {
@@ -55,7 +57,7 @@ internal sealed record AgentOptions(
 
         public AgentOptions Build() => new(
             _mode, _modeSpec, _backdrop, _backdropSpec, _stripGap, _gapSpec,
-            _demo, _noTray, _noHotkeys, _hwnds, _journalPath, _settingsPath, _readyFile, _exitAfterMs);
+            _demo, _noTray, _noHotkeys, _hwnds, _journalPath, _settingsPath, _readyFile, _exitAfterMs, _pipeName, _workspacesPath);
 
         private bool ApplyFlag(string arg)
         {
@@ -79,6 +81,8 @@ internal sealed record AgentOptions(
                 case "--attach-hwnds": ParseHwnds(value, _hwnds); return true;
                 case "--journal-path": _journalPath = value; return true;
                 case "--settings-path": _settingsPath = value; return true;
+                case "--workspaces-path": _workspacesPath = value; return true;
+                case "--pipe-name": _pipeName = value; return true;
                 case "--ready-file": _readyFile = value; return true;
                 case "--exit-after-ms" when int.TryParse(value, CultureInfo.InvariantCulture, out int ms):
                     _exitAfterMs = ms; return true;

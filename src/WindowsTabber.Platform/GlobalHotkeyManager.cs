@@ -12,7 +12,8 @@ public enum HotkeyAction
     GroupWith = 5,
     ShowOverflow = 6,
     DetachTab = 7,
-    UngroupGroup = 8
+    UngroupGroup = 8,
+    CommandPalette = 9
 }
 
 public sealed record ParsedHotkey(uint Modifiers, uint VirtualKey, string DisplayText);
@@ -61,6 +62,7 @@ public sealed class GlobalHotkeyManager : IDisposable
         RegisterBinding(HotkeyAction.ShowOverflow, config.ShowOverflow);
         RegisterBinding(HotkeyAction.DetachTab, config.DetachTab);
         RegisterBinding(HotkeyAction.UngroupGroup, config.UngroupGroup);
+        RegisterBinding(HotkeyAction.CommandPalette, config.CommandPalette);
 
         SyncRegistrations();
     }
@@ -141,9 +143,11 @@ public sealed class GlobalHotkeyManager : IDisposable
         if (_disposed || _hwnd == 0) { return; }
         foreach ((HotkeyAction action, ParsedHotkey binding) in _bindings)
         {
-            bool shouldBeRegistered = action == HotkeyAction.GroupWith
-                ? !_paused
-                : _groupShortcutsActive;
+            bool shouldBeRegistered = action == HotkeyAction.CommandPalette
+                ? true
+                : action == HotkeyAction.GroupWith
+                    ? !_paused
+                    : _groupShortcutsActive;
             bool isRegistered = _registeredIds.ContainsKey(action);
 
             if (shouldBeRegistered && !isRegistered)

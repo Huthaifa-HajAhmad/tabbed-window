@@ -37,7 +37,15 @@ public sealed record TabMember(
     uint Dpi,
     PixelRect WorkArea,
     bool IsMinimized = false,
-    bool IsUnresponsive = false);
+    bool IsUnresponsive = false,
+    bool IsPinned = false,
+    string? CustomTitle = null,
+    string? AccentColorHex = null,
+    Guid? AutoGroupedRuleId = null,
+    string? AutoGroupedRuleName = null)
+{
+    public string DisplayTitle => string.IsNullOrWhiteSpace(CustomTitle) ? Title : CustomTitle;
+}
 
 public sealed record TabGroup(
     Guid Id,
@@ -74,12 +82,18 @@ public sealed record TabGroup(
 public sealed record AppState(
     InactiveWindowMode InactiveMode,
     IReadOnlyList<TabGroup> Groups,
-    int StripGapDips = 0)
+    int StripGapDips = 0,
+    int StripHeightDips = StripGeometry.StripHeightDips)
 {
     public static AppState Create(
         InactiveWindowMode mode = InactiveWindowMode.AlwaysMinimized,
-        int stripGapDips = 0) =>
-        new(mode, [], Math.Clamp(stripGapDips, 0, StripGeometry.MaxStripGapDips));
+        int stripGapDips = 0,
+        int stripHeightDips = StripGeometry.StripHeightDips) =>
+        new(
+            mode,
+            [],
+            Math.Clamp(stripGapDips, 0, StripGeometry.MaxStripGapDips),
+            Math.Clamp(stripHeightDips, StripGeometry.CompactStripHeightDips, StripGeometry.StripHeightDips));
 
     public TabGroup? FindGroupById(Guid groupId)
     {

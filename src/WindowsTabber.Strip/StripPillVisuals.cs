@@ -17,13 +17,19 @@ internal sealed class StripPillVisuals : IDisposable
     private readonly ShapeVisual _activeVisual;
     private readonly CompositionRoundedRectangleGeometry _activeGeo;
     private readonly CompositionSpriteShape _activeShape;
+    private readonly ShapeVisual _underlineVisual;
+    private readonly CompositionRoundedRectangleGeometry _underlineGeo;
+    private readonly CompositionSpriteShape _underlineShape;
     private CompositionColorBrush? _hoverFill;
     private CompositionColorBrush? _activeFill;
     private CompositionColorBrush? _activeStroke;
+    private CompositionColorBrush? _underlineFill;
+    private TabStripStyle _style = TabStripStyle.Pill;
     private bool _disposed;
 
     public ShapeVisual HoverVisual => _hoverVisual;
     public ShapeVisual ActiveVisual => _activeVisual;
+    public ShapeVisual UnderlineVisual => _underlineVisual;
 
     public StripPillVisuals(Compositor compositor)
     {
@@ -41,13 +47,22 @@ internal sealed class StripPillVisuals : IDisposable
         _activeVisual = compositor.CreateShapeVisual();
         _activeVisual.IsVisible = false;
         _activeVisual.Shapes.Add(_activeShape);
+
+        _underlineGeo = compositor.CreateRoundedRectangleGeometry();
+        _underlineShape = compositor.CreateSpriteShape(_underlineGeo);
+        _underlineVisual = compositor.CreateShapeVisual();
+        _underlineVisual.IsVisible = false;
+        _underlineVisual.Shapes.Add(_underlineShape);
     }
 
-    public void ApplyTheme(StripTheme theme)
+    public void ApplyTheme(StripTheme theme, string? activeAccentHex = null)
     {
+        _style = theme.TabStyle;
+        Windows.UI.Color fill = _style == TabStripStyle.Underlined ? theme.UnderlinedActiveFill : theme.ActivePillFill;
         ReplaceColorBrush(ref _hoverFill, theme.HoverPillFill, brush => _hoverShape.FillBrush = brush);
-        ReplaceColorBrush(ref _activeFill, theme.ActivePillFill, brush => _activeShape.FillBrush = brush);
-        ReplaceColorBrush(ref _activeStroke, theme.ActivePillStroke, brush => _activeShape.StrokeBrush = brush);
+        ReplaceColorBrush(ref _activeFill, fill, brush => _activeShape.FillBrush = brush);
+        ReplaceColorBrush(ref _activeStroke, _style == TabStripStyle.Underlined ? Windows.UI.Color.FromArgb(0, 0, 0, 0) : theme.ActivePillStroke, brush => _activeShape.StrokeBrush = brush);
+        ReplaceColorBrush(ref _underlineFill, theme.ParseAccentOrDefault(activeAccentHex), brush => _underlineShape.FillBrush = brush);
     }
 
     public void SetActive(PixelRect rect, uint dpi, bool animate)
@@ -55,12 +70,13 @@ internal sealed class StripPillVisuals : IDisposable
         if (rect.IsEmpty)
         {
             _activeVisual.IsVisible = false;
+            _underlineVisual.IsVisible = false;
             return;
         }
 
         _activeVisual.IsVisible = true;
         float scale = dpi / (float)DpiScale.BaselineDpi;
-        float radius = StripLayout.PillCornerRadiusDip * scale;
+        float radius = (_style == TabStripStyle.Compact ? 3f : StripLayout.PillCornerRadiusDip) * scale;
         float w = Math.Max(2f, rect.Width);
         float h = Math.Max(2f, rect.Height);
 
@@ -69,11 +85,26 @@ internal sealed class StripPillVisuals : IDisposable
         _activeGeo.Size = new Vector2(Math.Max(1f, w - 1f), Math.Max(1f, h - 1f));
         _activeGeo.CornerRadius = new Vector2(radius, radius);
 
+        bool showUnderline = _style == TabStripStyle.Underlined;
+        _underlineVisual.IsVisible = showUnderline;
+        float barH = Math.Max(2f, 2.5f * scale);
+        float barW = Math.Max(10f * scale, w - (12f * scale));
+        Vector3 barDest = new(rect.Left + ((w - barW) * 0.5f), rect.Bottom - barH, 0f);
+        _underlineVisual.Size = new Vector2(barW, barH);
+        _underlineGeo.Size = new Vector2(barW, barH);
+        _underlineGeo.CornerRadius = new Vector2(barH * 0.5f, barH * 0.5f);
+
         Vector3 destination = new(rect.Left, rect.Top, 0f);
+        MoveVisual(_activeVisual, destination, animate);
+        MoveVisual(_underlineVisual, barDest, animate && showUnderline);
+    }
+
+    private void MoveVisual(Visual visual, Vector3 destination, bool animate)
+    {
         if (!animate)
         {
-            _activeVisual.StopAnimation(nameof(Visual.Offset));
-            _activeVisual.Offset = destination;
+            visual.StopAnimation(nameof(Visual.Offset));
+            visual.Offset = destination;
             return;
         }
 
@@ -81,7 +112,7 @@ internal sealed class StripPillVisuals : IDisposable
         spring.FinalValue = destination;
         spring.DampingRatio = 0.9f;
         spring.Period = TimeSpan.FromMilliseconds(50);
-        _activeVisual.StartAnimation(nameof(Visual.Offset), spring);
+        visual.StartAnimation(nameof(Visual.Offset), spring);
     }
 
     public void SetHover(PixelRect rect, uint dpi, bool visible, bool animate)
@@ -110,20 +141,27 @@ internal sealed class StripPillVisuals : IDisposable
         _disposed = true;
         _hoverVisual.StopAnimation(nameof(Visual.Opacity));
         _activeVisual.StopAnimation(nameof(Visual.Offset));
+        _underlineVisual.StopAnimation(nameof(Visual.Offset));
         _hoverShape.FillBrush = null;
         _activeShape.FillBrush = null;
         _activeShape.StrokeBrush = null;
+        _underlineShape.FillBrush = null;
         _hoverFill?.Dispose();
         _activeFill?.Dispose();
         _activeStroke?.Dispose();
+        _underlineFill?.Dispose();
         _hoverVisual.Shapes.Clear();
         _activeVisual.Shapes.Clear();
+        _underlineVisual.Shapes.Clear();
         _hoverShape.Dispose();
         _activeShape.Dispose();
+        _underlineShape.Dispose();
         _hoverGeo.Dispose();
         _activeGeo.Dispose();
+        _underlineGeo.Dispose();
         _hoverVisual.Dispose();
         _activeVisual.Dispose();
+        _underlineVisual.Dispose();
     }
 
     private void FadeHover(float targetOpacity, int durationMs)

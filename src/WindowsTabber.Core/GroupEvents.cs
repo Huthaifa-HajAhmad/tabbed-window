@@ -74,6 +74,22 @@ public sealed record VirtualDesktopVisibilityChanged(Guid GroupId, bool IsOnCurr
 
 public sealed record StripGapChanged(int StripGapDips) : WindowEvent;
 
+public sealed record StripHeightChanged(int StripHeightDips) : WindowEvent;
+
+public sealed record SetTabPinnedRequested(Guid GroupId, WindowIdentity Window, bool IsPinned) : WindowEvent;
+
+public sealed record SetTabCustomTitleRequested(Guid GroupId, WindowIdentity Window, string? CustomTitle) : WindowEvent;
+
+public sealed record SetTabAccentColorRequested(Guid GroupId, WindowIdentity Window, string? AccentColorHex) : WindowEvent;
+
+public sealed record AutoGroupWindowRequested(
+    TabMember Target,
+    TabMember Incoming,
+    Guid RuleId,
+    string RuleName) : WindowEvent;
+
+public sealed record UndoAutoGroupRequested(Guid GroupId, WindowIdentity Window) : WindowEvent;
+
 public sealed record RecoverGroupRequested(
     Guid GroupId,
     IReadOnlyList<TabMember> Members,

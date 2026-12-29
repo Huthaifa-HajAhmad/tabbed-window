@@ -31,7 +31,7 @@ internal static class GroupReducerActions
         PixelRect? nextRestore = nextMode == GroupDisplayMode.Normal ? null : group.SavedRestoreRect;
         TabGroup resizedGroup = group with { DisplayMode = nextMode, SavedRestoreRect = nextRestore };
 
-        StripPlacementResult placement = ComputeStripForGroup(resizedGroup, evt.Bounds, evt.Dpi, evt.WorkArea, state.StripGapDips);
+        StripPlacementResult placement = ComputeStripForGroup(resizedGroup, evt.Bounds, evt.Dpi, evt.WorkArea, state.StripGapDips, state.StripHeightDips);
         PixelRect finalActiveBounds = placement.NudgedWindowRect ?? evt.Bounds;
         List<TabMember> members = ReplaceMemberBounds(group.Members, evt.Window, finalActiveBounds, evt.Dpi, evt.WorkArea);
         List<EffectCommand> inactiveCommands = [];
@@ -70,7 +70,7 @@ internal static class GroupReducerActions
         PixelRect? nextRestore = nextMode == GroupDisplayMode.Normal ? null : group.SavedRestoreRect;
         TabGroup resizedGroup = group with { DisplayMode = nextMode, SavedRestoreRect = nextRestore };
 
-        StripPlacementResult placement = ComputeStripForGroup(resizedGroup, evt.Bounds, evt.Dpi, evt.WorkArea, state.StripGapDips);
+        StripPlacementResult placement = ComputeStripForGroup(resizedGroup, evt.Bounds, evt.Dpi, evt.WorkArea, state.StripGapDips, state.StripHeightDips);
         PixelRect finalBounds = placement.NudgedWindowRect ?? evt.Bounds;
         List<TabMember> members = ReplaceMemberBounds(group.Members, evt.Window, finalBounds, evt.Dpi, evt.WorkArea);
 
@@ -93,7 +93,7 @@ internal static class GroupReducerActions
         TabMember active = group.ActiveMember;
         if (group.DisplayMode == GroupDisplayMode.GroupMaximized && group.SavedRestoreRect is { } restoreRect)
         {
-            StripPlacementResult docked = StripGeometry.ComputeDocked(restoreRect, evt.WorkArea, evt.Dpi, state.StripGapDips);
+            StripPlacementResult docked = StripGeometry.ComputeDocked(restoreRect, evt.WorkArea, evt.Dpi, state.StripGapDips, state.StripHeightDips);
             List<TabMember> restoredMembers = ReplaceMemberBounds(group.Members, active.Identity, restoreRect, evt.Dpi, evt.WorkArea);
             TabGroup restored = group with { Members = restoredMembers, DisplayMode = GroupDisplayMode.Normal, SavedRestoreRect = null };
             AppState nextRestored = ReplaceGroup(state, restored);
@@ -103,7 +103,7 @@ internal static class GroupReducerActions
             return nextRestored;
         }
 
-        StripPlacementResult reserved = StripGeometry.ComputeReservedTop(evt.WorkArea, evt.Dpi, state.StripGapDips);
+        StripPlacementResult reserved = StripGeometry.ComputeReservedTop(evt.WorkArea, evt.Dpi, state.StripGapDips, state.StripHeightDips);
         PixelRect maxBounds = reserved.NudgedWindowRect ?? evt.WorkArea;
         List<TabMember> maxMembers = ReplaceMemberBounds(group.Members, active.Identity, maxBounds, evt.Dpi, evt.WorkArea);
         TabGroup maximized = group with { Members = maxMembers, DisplayMode = GroupDisplayMode.GroupMaximized, SavedRestoreRect = active.Bounds };
@@ -213,10 +213,16 @@ internal static class GroupReducerActions
         commands.Add(new StackBehindCommand(inactive, active, bounds));
     }
 
-    public static StripPlacementResult ComputeStripForGroup(TabGroup group, PixelRect bounds, uint dpi, PixelRect workArea, int stripGapDips = 0) =>
+    public static StripPlacementResult ComputeStripForGroup(
+        TabGroup group,
+        PixelRect bounds,
+        uint dpi,
+        PixelRect workArea,
+        int stripGapDips = 0,
+        int stripHeightDips = StripGeometry.StripHeightDips) =>
         group.DisplayMode == GroupDisplayMode.GroupMaximized
-            ? StripGeometry.ComputeReservedTop(workArea, dpi, stripGapDips)
-            : StripGeometry.ComputeDocked(bounds, workArea, dpi, stripGapDips);
+            ? StripGeometry.ComputeReservedTop(workArea, dpi, stripGapDips, stripHeightDips)
+            : StripGeometry.ComputeDocked(bounds, workArea, dpi, stripGapDips, stripHeightDips);
 
     public static List<TabMember> UpdateMemberActivation(
         IReadOnlyList<TabMember> members,

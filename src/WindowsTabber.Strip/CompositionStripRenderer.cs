@@ -34,6 +34,7 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
     private uint _dpi = DpiScale.BaselineDpi;
     private int _scrollOffset;
     private int _hoveredTab = -1;
+    private long _hoveredTabSinceTickMs;
     private bool _hoveredClose;
     private bool _hoveredOverflow;
     private int? _dropInsertIndex;
@@ -64,6 +65,7 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
             _pills = new StripPillVisuals(compositor);
             _root.Children.InsertAtTop(_pills.HoverVisual);
             _root.Children.InsertAtTop(_pills.ActiveVisual);
+            _root.Children.InsertAtTop(_pills.UnderlineVisual);
 
             _surface = CompositionInterop.CreateDrawingSurface(host.GraphicsDevice, 1, 36);
             _surfaceBrush = compositor.CreateSurfaceBrush(_surface);
@@ -83,13 +85,41 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
         }
     }
 
+    public BackdropResult ApplyVisualOptions(nint hwnd, StripVisualOptions options)
+    {
+        _theme.SetVisualCustomization(options.TabStyle, options.TintOpacityPercent, options.AccentColorHex);
+        BackdropResult result = ApplyBackdrop(hwnd, options.BackdropTier);
+        RecomputeOverflow();
+        UpdatePills(animate: false);
+        Redraw();
+        return result;
+    }
+
     public BackdropResult ApplyBackdrop(nint hwnd, BackdropTier tier)
     {
         _theme.Refresh();
         BackdropResult result = _backdrop.Apply(hwnd, _host.Compositor, _backdropVisual, _tintVisual, _theme, tier);
-        _pills.ApplyTheme(_theme);
+        _pills.ApplyTheme(_theme, GetActiveAccentHex());
         Redraw();
         return result;
+    }
+
+    public (WindowIdentity Identity, PixelRect TabScreenRect)? GetHoveredInactiveTabForPreview(nint hwnd, long minDwellMs)
+    {
+        if (_viewModel is null || _hoveredTab < 0 || _hoveredTab >= _viewModel.Items.Count) { return null; }
+        TabStripItem item = _viewModel.Items[_hoveredTab];
+        if (item.IsActive || Environment.TickCount64 - _hoveredTabSinceTickMs < minDwellMs) { return null; }
+        PixelRect rect = StripLayout.GetVisibleTabRectPixels(_hoveredTab, _overflow, _widthPx, _heightPx, _dpi);
+        return rect.IsEmpty ? null : (item.Identity, StripWindowInterop.ToScreenRect(hwnd, rect));
+    }
+
+    public void CancelHoverPreview() => _hoveredTabSinceTickMs = Environment.TickCount64 + 60_000;
+
+    public int ComputeDropInsertIndex(int clientX)
+    {
+        if (_viewModel is null) { return 0; }
+        int pinCount = _viewModel.Items.TakeWhile(m => m.IsPinned).Count();
+        return StripLayout.ComputeInsertIndex(clientX, _overflow, _viewModel.Items.Count, _dpi, draggingPinned: false, pinCount);
     }
 
     public void Resize(int widthPx, int heightPx, uint dpi)
@@ -118,6 +148,7 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
     public void UpdateModel(TabStripViewModel model)
     {
         _viewModel = model;
+        _pills.ApplyTheme(_theme, GetActiveAccentHex());
         RecomputeOverflow();
         UpdatePills(animate: _theme.AreAnimationsEnabled);
         Redraw();
@@ -126,6 +157,7 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
     public void SetHover(int tabIndex, bool isCloseButton, bool isOverflowButton)
     {
         if (_hoveredTab == tabIndex && _hoveredClose == isCloseButton && _hoveredOverflow == isOverflowButton) { return; }
+        if (_hoveredTab != tabIndex) { _hoveredTabSinceTickMs = Environment.TickCount64; }
         _hoveredTab = tabIndex;
         _hoveredClose = isCloseButton;
         _hoveredOverflow = isOverflowButton;
@@ -136,43 +168,11 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
         Redraw();
     }
 
-    public void SetDropInsertIndex(int? index)
-    {
-        if (_dropInsertIndex == index) { return; }
-        _dropInsertIndex = index;
-        Redraw();
-    }
-
-    public void SetReorderInsertIndex(int? index)
-    {
-        if (_reorderInsertIndex == index) { return; }
-        _reorderInsertIndex = index;
-        Redraw();
-    }
-
-    public void ShowNotice(string message, int durationMs = 2000)
-    {
-        _noticeText = message;
-        _noticeExpiresTickMs = Environment.TickCount64 + Math.Max(200, durationMs);
-        Redraw();
-    }
-
-    public void ClearExpiredNotice()
-    {
-        if (_noticeText is not null && Environment.TickCount64 >= _noticeExpiresTickMs)
-        {
-            _noticeText = null;
-            Redraw();
-        }
-    }
-
-    public void SetIconBitmap(string iconKey, IconBitmapData? bitmap)
-    {
-        if (_iconCache.SetIcon(iconKey, bitmap))
-        {
-            Redraw();
-        }
-    }
+    public void SetDropInsertIndex(int? index) { if (_dropInsertIndex != index) { _dropInsertIndex = index; Redraw(); } }
+    public void SetReorderInsertIndex(int? index) { if (_reorderInsertIndex != index) { _reorderInsertIndex = index; Redraw(); } }
+    public void ShowNotice(string message, int durationMs = 2000) { _noticeText = message; _noticeExpiresTickMs = Environment.TickCount64 + Math.Max(200, durationMs); Redraw(); }
+    public void ClearExpiredNotice() { if (_noticeText is not null && Environment.TickCount64 >= _noticeExpiresTickMs) { _noticeText = null; Redraw(); } }
+    public void SetIconBitmap(string iconKey, IconBitmapData? bitmap) { if (_iconCache.SetIcon(iconKey, bitmap)) { Redraw(); } }
 
     public StripHitResult HitTest(int xPx, int yPx) =>
         StripLayout.HitTest(xPx, yPx, _overflow, _widthPx, _heightPx, _dpi);
@@ -211,8 +211,14 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
     {
         _overflow = _viewModel is null
             ? default
-            : StripLayout.ComputeOverflow(_viewModel.Items, _scrollOffset, _widthPx, _dpi);
+            : StripLayout.ComputeOverflow(_viewModel.Items, _scrollOffset, _widthPx, _dpi, _theme.TabStyle);
         _scrollOffset = _overflow.VisibleStart;
+    }
+
+    private string? GetActiveAccentHex()
+    {
+        int idx = FindActiveIndex();
+        return idx >= 0 && _viewModel is not null ? _viewModel.Items[idx].AccentColorHex : null;
     }
 
     private void UpdatePills(bool animate)

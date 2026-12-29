@@ -23,9 +23,10 @@ public static unsafe class WindowDropScanner
         uint ownPid,
         IReadOnlyList<string> excludedProcesses,
         int stripGapDips,
-        Func<nint, bool>? isOnCurrentDesktop = null)
+        Func<nint, bool>? isOnCurrentDesktop = null,
+        int stripHeightDips = StripGeometry.StripHeightDips)
     {
-        DropScanState scan = new(x, y, draggedHwnd, previewHwnd, stripHwndToGroup, ownPid, excludedProcesses, stripGapDips, isOnCurrentDesktop);
+        DropScanState scan = new(x, y, draggedHwnd, previewHwnd, stripHwndToGroup, ownPid, excludedProcesses, stripGapDips, isOnCurrentDesktop, stripHeightDips);
         GCHandle handle = GCHandle.Alloc(scan);
         try { _ = PInvoke.EnumWindows(&EnumDropCallback, GCHandle.ToIntPtr(handle)); }
         finally { handle.Free(); }
@@ -71,7 +72,7 @@ public static unsafe class WindowDropScanner
     private sealed class DropScanState(
         int x, int y, nint dragged, nint preview,
         IReadOnlyDictionary<nint, Guid> strips, uint ownPid,
-        IReadOnlyList<string> excluded, int gapDips, Func<nint, bool>? onDesktop)
+        IReadOnlyList<string> excluded, int gapDips, Func<nint, bool>? onDesktop, int heightDips)
     {
         public DropTargetCandidate? Result { get; private set; }
 
@@ -98,7 +99,7 @@ public static unsafe class WindowDropScanner
         {
             if (WindowInspector.TryGetExtendedFrameBounds(hwnd) is not { } bounds || bounds.IsEmpty) { return true; }
             uint dpi = WindowInspector.GetWindowDpi(hwnd);
-            bool inTopZone = StripGeometry.IsDropInTopZone(bounds, x, y, dpi, gapDips);
+            bool inTopZone = StripGeometry.IsDropInTopZone(bounds, x, y, dpi, gapDips, heightDips);
             if (!inTopZone) { return !bounds.Contains(x, y); } // Opaque window body obstructs anything behind it.
             return EvaluateTopZoneTarget(hwnd, bounds, dpi);
         }
@@ -145,7 +146,14 @@ public static unsafe class WindowDropScanner
             WindowIdentity? id = WindowInspector.TryGetIdentity(hwnd);
             PixelRect? bounds = WindowInspector.TryGetExtendedFrameBounds(hwnd);
             if (id is null || bounds is null) { return; }
-            Items.Add(new GroupableWindowInfo(id.Value, WindowInspector.GetWindowTitle(hwnd), elig.ProcessName ?? string.Empty, bounds.Value, WindowInspector.GetWindowDpi(hwnd), WindowInspector.GetMonitorWorkArea(hwnd)));
+            Items.Add(new GroupableWindowInfo(
+                id.Value,
+                WindowInspector.GetWindowTitle(hwnd),
+                elig.ProcessName ?? string.Empty,
+                bounds.Value,
+                WindowInspector.GetWindowDpi(hwnd),
+                WindowInspector.GetMonitorWorkArea(hwnd),
+                WindowEligibilityInspector.TryGetProcessPath(hwnd)));
         }
     }
 }

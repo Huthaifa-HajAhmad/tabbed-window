@@ -16,7 +16,8 @@ public enum ObservedWinEventKind
     MinimizeEnd,
     LocationChanged,
     NameChanged,
-    Destroyed
+    Destroyed,
+    WindowShown
 }
 
 /// <summary>
@@ -28,10 +29,12 @@ public sealed unsafe class WinEventMonitor : IDisposable
 {
     private static WinEventMonitor? s_active;
 
+    private const uint EventObjectShow = 0x8002;
     private readonly Action<ObservedWinEventKind, nint> _callback;
     private readonly List<HWINEVENTHOOK> _globalHooks = [];
     private readonly Dictionary<uint, HWINEVENTHOOK> _pidLocationHooks = [];
     private readonly HashSet<nint> _pendingLocationHwnds = [];
+    private HWINEVENTHOOK _showHook;
     private bool _disposed;
 
     public WinEventMonitor(Action<ObservedWinEventKind, nint> callback)
@@ -51,6 +54,22 @@ public sealed unsafe class WinEventMonitor : IDisposable
         {
             Dispose();
             throw;
+        }
+    }
+
+    public void SetAutoGroupingHookEnabled(bool enabled)
+    {
+        if (_disposed) { return; }
+        if (enabled && _showHook.IsNull)
+        {
+            _showHook = PInvoke.SetWinEventHook(
+                EventObjectShow, EventObjectShow, HMODULE.Null, &OnWinEvent, 0, 0,
+                PInvoke.WINEVENT_OUTOFCONTEXT | PInvoke.WINEVENT_SKIPOWNPROCESS);
+        }
+        else if (!enabled && !_showHook.IsNull)
+        {
+            PInvoke.UnhookWinEvent(_showHook);
+            _showHook = default;
         }
     }
 
@@ -108,6 +127,12 @@ public sealed unsafe class WinEventMonitor : IDisposable
         }
 
         _disposed = true;
+        if (!_showHook.IsNull)
+        {
+            PInvoke.UnhookWinEvent(_showHook);
+            _showHook = default;
+        }
+
         foreach (HWINEVENTHOOK hook in _pidLocationHooks.Values)
         {
             PInvoke.UnhookWinEvent(hook);
@@ -188,6 +213,7 @@ public sealed unsafe class WinEventMonitor : IDisposable
                 PInvoke.EVENT_SYSTEM_MINIMIZEEND => ObservedWinEventKind.MinimizeEnd,
                 PInvoke.EVENT_OBJECT_NAMECHANGE => ObservedWinEventKind.NameChanged,
                 PInvoke.EVENT_OBJECT_DESTROY => ObservedWinEventKind.Destroyed,
+                EventObjectShow => ObservedWinEventKind.WindowShown,
                 _ => null
             };
 

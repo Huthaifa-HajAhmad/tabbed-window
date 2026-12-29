@@ -34,6 +34,12 @@ public static class GroupReducer
             ModalStateChanged e => GroupReducerExtended.HandleModalStateChanged(state, e),
             VirtualDesktopVisibilityChanged e => GroupReducerExtended.HandleVirtualDesktopChanged(state, e, commands),
             StripGapChanged e => GroupReducerExtended.HandleStripGapChanged(state, e, commands),
+            StripHeightChanged e => GroupReducerV1.HandleStripHeightChanged(state, e, commands),
+            SetTabPinnedRequested e => GroupReducerV1.HandleSetTabPinned(state, e, commands),
+            SetTabCustomTitleRequested e => GroupReducerV1.HandleSetCustomTitle(state, e, commands),
+            SetTabAccentColorRequested e => GroupReducerV1.HandleSetAccentColor(state, e, commands),
+            AutoGroupWindowRequested e => GroupReducerV1.HandleAutoGroupWindow(state, e, commands),
+            UndoAutoGroupRequested e => RemoveFromGroup(state, e.GroupId, e.Window, isDestroyed: false, commands),
             RecoverGroupRequested e => GroupReducerExtended.HandleRecoverGroup(state, e, commands),
             _ => state
         };
@@ -99,7 +105,7 @@ public static class GroupReducer
         TabGroup updated = group with { Members = updatedMembers, ActiveWindow = evt.Window, PendingActiveWindow = null, IsMinimizedHidden = false };
         AppState next = GroupReducerActions.ReplaceGroup(state, updated);
         StripPlacementResult placement = GroupReducerActions.ComputeStripForGroup(
-            updated, activeRectSource.Bounds, activeRectSource.Dpi, activeRectSource.WorkArea, state.StripGapDips);
+            updated, activeRectSource.Bounds, activeRectSource.Dpi, activeRectSource.WorkArea, state.StripGapDips, state.StripHeightDips);
 
         commands.Add(new WriteJournalCommand(next.Groups));
         if (!wasMinHidden && activatedMember.Bounds != activeRectSource.Bounds) { commands.Add(new MoveWindowCommand(evt.Window, activeRectSource.Bounds)); }
@@ -159,7 +165,7 @@ public static class GroupReducer
         TabGroup updated = BuildUpdatedAfterRemoval(group, remaining, nextActive, target, promotingNewActive);
         AppState next = GroupReducerActions.ReplaceGroup(state, updated);
         commands.Add(new WriteJournalCommand(next.Groups));
-        EmitPromotedActiveCommands(updated, state.StripGapDips, promotingNewActive, promotedWasMinimized, sharedBounds, commands);
+        EmitPromotedActiveCommands(updated, state.StripGapDips, state.StripHeightDips, promotingNewActive, promotedWasMinimized, sharedBounds, commands);
         commands.Add(new UpdateStripTabsCommand(updated.Id, updated.Members, updated.ActiveWindow));
         return next;
     }
@@ -176,6 +182,7 @@ public static class GroupReducer
     private static void EmitPromotedActiveCommands(
         TabGroup updated,
         int stripGapDips,
+        int stripHeightDips,
         bool promotingNewActive,
         bool promotedWasMinimized,
         PixelRect sharedBounds,
@@ -185,7 +192,7 @@ public static class GroupReducer
         if (!promotingNewActive) { return; }
         TabMember promoted = updated.ActiveMember;
         commands.Add(new MoveWindowCommand(updated.ActiveWindow, sharedBounds));
-        StripPlacementResult placement = GroupReducerActions.ComputeStripForGroup(updated, sharedBounds, promoted.Dpi, promoted.WorkArea, stripGapDips);
+        StripPlacementResult placement = GroupReducerActions.ComputeStripForGroup(updated, sharedBounds, promoted.Dpi, promoted.WorkArea, stripGapDips, stripHeightDips);
         commands.Add(new MoveStripCommand(updated.Id, updated.ActiveWindow, placement.StripRect, promoted.Dpi));
         commands.Add(new ActivateWindowCommand(updated.ActiveWindow));
     }

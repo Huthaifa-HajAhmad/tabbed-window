@@ -39,16 +39,21 @@ public readonly record struct StripPlacementResult(PixelRect StripRect, PixelRec
 public static class StripGeometry
 {
     public const int StripHeightDips = 36;
+    public const int CompactStripHeightDips = 30;
     public const int MaxStripGapDips = 12;
 
-    public static int StripHeightPixels(uint dpi) => DpiScale.DipToPixels(StripHeightDips, dpi);
+    public static int GetStripHeightDips(TabStripStyle style) =>
+        style == TabStripStyle.Compact ? CompactStripHeightDips : StripHeightDips;
+
+    public static int StripHeightPixels(uint dpi, int stripHeightDips = StripHeightDips) =>
+        DpiScale.DipToPixels(Math.Clamp(stripHeightDips, CompactStripHeightDips, StripHeightDips), dpi);
 
     public static int StripGapPixels(int stripGapDips, uint dpi) =>
         DpiScale.DipToPixels(Math.Clamp(stripGapDips, 0, MaxStripGapDips), dpi);
 
-    public static StripPlacementResult ComputeDocked(PixelRect windowRect, PixelRect workArea, uint dpi, int stripGapDips = 0)
+    public static StripPlacementResult ComputeDocked(PixelRect windowRect, PixelRect workArea, uint dpi, int stripGapDips = 0, int stripHeightDips = StripHeightDips)
     {
-        int stripHeight = StripHeightPixels(dpi);
+        int stripHeight = StripHeightPixels(dpi, stripHeightDips);
         int gapPx = StripGapPixels(stripGapDips, dpi);
         int totalReserve = stripHeight + gapPx;
         int desiredStripTop = windowRect.Top - totalReserve;
@@ -71,9 +76,9 @@ public static class StripGeometry
         return new StripPlacementResult(clampedStrip, nudgedWindow);
     }
 
-    public static StripPlacementResult ComputeReservedTop(PixelRect area, uint dpi, int stripGapDips = 0)
+    public static StripPlacementResult ComputeReservedTop(PixelRect area, uint dpi, int stripGapDips = 0, int stripHeightDips = StripHeightDips)
     {
-        int stripHeight = StripHeightPixels(dpi);
+        int stripHeight = StripHeightPixels(dpi, stripHeightDips);
         int gapPx = StripGapPixels(stripGapDips, dpi);
         int stripBottom = Math.Min(area.Bottom, area.Top + stripHeight);
         int windowTop = Math.Min(area.Bottom, stripBottom + gapPx);
@@ -82,9 +87,9 @@ public static class StripGeometry
         return new StripPlacementResult(strip, window);
     }
 
-    public static bool IsDropInTopZone(PixelRect targetRect, int x, int y, uint dpi, int stripGapDips = 0)
+    public static bool IsDropInTopZone(PixelRect targetRect, int x, int y, uint dpi, int stripGapDips = 0, int stripHeightDips = StripHeightDips)
     {
-        int stripHeight = StripHeightPixels(dpi);
+        int stripHeight = StripHeightPixels(dpi, stripHeightDips);
         int gapPx = StripGapPixels(stripGapDips, dpi);
         PixelRect dropZone = new(
             targetRect.Left,

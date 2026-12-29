@@ -13,7 +13,11 @@ internal static class GroupReducerExtended
         int from = FindMemberIndex(group.Members, evt.Window);
         if (from < 0) { return state; }
 
-        int to = Math.Clamp(evt.NewIndex, 0, group.Members.Count - 1);
+        int pinnedCount = GroupReducerV1.CountLeadingPinned(group.Members);
+        bool isPinned = group.Members[from].IsPinned;
+        int minIndex = isPinned ? 0 : pinnedCount;
+        int maxIndex = isPinned ? Math.Max(0, pinnedCount - 1) : group.Members.Count - 1;
+        int to = Math.Clamp(evt.NewIndex, minIndex, maxIndex);
         if (from == to) { return state; }
 
         List<TabMember> reordered = [.. group.Members];
@@ -60,7 +64,7 @@ internal static class GroupReducerExtended
         };
         AppState next = GroupReducerActions.ReplaceGroup(state, updated);
         StripPlacementResult placement = GroupReducerActions.ComputeStripForGroup(
-            updated, evt.Bounds, evt.Dpi, evt.WorkArea, state.StripGapDips);
+            updated, evt.Bounds, evt.Dpi, evt.WorkArea, state.StripGapDips, state.StripHeightDips);
 
         if (switchingActive)
         {
@@ -86,7 +90,7 @@ internal static class GroupReducerExtended
             return state;
         }
 
-        StripPlacementResult reserved = StripGeometry.ComputeReservedTop(evt.WorkArea, evt.Dpi, state.StripGapDips);
+        StripPlacementResult reserved = StripGeometry.ComputeReservedTop(evt.WorkArea, evt.Dpi, state.StripGapDips, state.StripHeightDips);
         PixelRect maxBounds = reserved.NudgedWindowRect ?? evt.WorkArea;
         List<TabMember> members = [.. group.Members.Select(m => m.Identity == evt.Window ? m with { Bounds = maxBounds, Dpi = evt.Dpi, WorkArea = evt.WorkArea } : m)];
         TabGroup maximized = group with
@@ -179,7 +183,7 @@ internal static class GroupReducerExtended
             TabGroup group = state.Groups[i];
             TabMember active = group.ActiveMember;
             StripPlacementResult placement = GroupReducerActions.ComputeStripForGroup(
-                group, active.Bounds, active.Dpi, active.WorkArea, clamped);
+                group, active.Bounds, active.Dpi, active.WorkArea, clamped, state.StripHeightDips);
             if (placement.NudgedWindowRect is { } nudged && !group.IsMinimizedHidden)
             {
                 List<TabMember> members = [.. group.Members.Select(m => m.Identity == active.Identity ? m with { Bounds = nudged } : m)];
@@ -204,13 +208,14 @@ internal static class GroupReducerExtended
 
         TabMember active = evt.Members.FirstOrDefault(m => m.Identity == evt.ActiveWindow) ?? evt.Members[0];
         bool minimizeInactive = state.InactiveMode == InactiveWindowMode.AlwaysMinimized;
-        List<TabMember> normalized = [.. evt.Members.Select(m => m.Identity == active.Identity ? m with { IsMinimized = false } : m with { IsMinimized = minimizeInactive || m.IsMinimized })];
+        List<TabMember> normalized = GroupReducerV1.NormalizePinnedPrefix(
+            [.. evt.Members.Select(m => m.Identity == active.Identity ? m with { IsMinimized = false } : m with { IsMinimized = minimizeInactive || m.IsMinimized })]);
 
         GroupDisplayMode mode = evt.IsGroupMaximized && evt.SavedRestoreRect is not null
             ? GroupDisplayMode.GroupMaximized
             : GroupDisplayMode.Normal;
         TabGroup group = new(evt.GroupId, normalized, active.Identity, mode, mode == GroupDisplayMode.GroupMaximized ? evt.SavedRestoreRect : null);
-        StripPlacementResult placement = GroupReducerActions.ComputeStripForGroup(group, active.Bounds, active.Dpi, active.WorkArea, state.StripGapDips);
+        StripPlacementResult placement = GroupReducerActions.ComputeStripForGroup(group, active.Bounds, active.Dpi, active.WorkArea, state.StripGapDips, state.StripHeightDips);
 
         AppState next = state with { Groups = [.. state.Groups, group] };
         commands.Add(new CreateStripCommand(group.Id, active.Identity, placement.StripRect, active.Dpi, normalized, active.Identity));

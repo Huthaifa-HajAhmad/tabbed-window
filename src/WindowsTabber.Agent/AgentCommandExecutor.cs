@@ -15,12 +15,13 @@ internal sealed class AgentCommandExecutor(
     PendingCoordinator coordinator,
     AppIconExtractor icons,
     WindowLifecycleBridge lifecycle,
-    Func<BackdropTier> getBackdropTier,
+    Func<StripVisualOptions> getVisualOptions,
     Dictionary<Guid, ITabStrip> strips,
     Func<AppState> getState,
     Action<WindowEvent> dispatch,
     Action<Guid, PixelRect> onOverflowRequested,
-    Action<WindowIdentity, Guid> onTearOffCooldown)
+    Action<WindowIdentity, Guid> onTearOffCooldown,
+    Action<Guid, WindowIdentity, TabContextAction, string?> onTabContextAction)
 {
     private (Guid GroupId, int OffsetX, int OffsetY, PixelRect StartBounds)? _activeStripDrag;
 
@@ -108,6 +109,7 @@ internal sealed class AgentCommandExecutor(
     public void CloseTab(Guid groupId, WindowIdentity id)
     {
         TabGroup? group = getState().FindGroupById(groupId);
+        if (group?.FindMember(id)?.IsPinned == true) { ShowNotice(groupId, "Tab is pinned — unpin to close", 1800); return; }
         if (group is not null && WindowEligibilityInspector.HasActiveModalDialog(id.Hwnd, out _))
         {
             ShowModalBlockedFeedback(groupId, id.Hwnd);
@@ -156,11 +158,14 @@ internal sealed class AgentCommandExecutor(
 
     private void CreateStrip(CreateStripCommand cmd)
     {
-        NativeStripWindow strip = new(dispatcher, cmd.Bounds, cmd.Dpi, getBackdropTier());
+        StripVisualOptions visual = getVisualOptions();
+        NativeStripWindow strip = new(dispatcher, cmd.Bounds, cmd.Dpi, visual.BackdropTier);
+        strip.ApplyVisualOptions(visual);
         strip.TabSelected += id => dispatch(new SwitchTabRequested(cmd.GroupId, id));
         strip.TabCloseRequested += id => CloseTab(cmd.GroupId, id);
         strip.TabTearOffRequested += (id, x, y) => TearOffTab(cmd.GroupId, id, x, y);
         strip.TabReorderRequested += (id, newIndex) => dispatch(new ReorderTabRequested(cmd.GroupId, id, newIndex));
+        strip.TabContextActionRequested += (id, action, arg) => onTabContextAction(cmd.GroupId, id, action, arg);
         strip.OverflowRequested += rect => onOverflowRequested(cmd.GroupId, rect);
         strip.MaximizeToggleRequested += () => ToggleMaximize(cmd.GroupId);
         strip.StripDragStarted += (_, _) => BeginStripDrag(cmd.GroupId);
@@ -217,7 +222,7 @@ internal sealed class AgentCommandExecutor(
         nint hwnd = group.ActiveWindow.Hwnd;
         uint dpi = WindowInspector.GetWindowDpi(hwnd);
         PixelRect workArea = WindowInspector.GetMonitorWorkArea(hwnd);
-        StripPlacementResult placement = StripGeometry.ComputeDocked(next, workArea, dpi, getState().StripGapDips);
+        StripPlacementResult placement = StripGeometry.ComputeDocked(next, workArea, dpi, getState().StripGapDips, getState().StripHeightDips);
         windows.MoveWindowAsync(hwnd, placement.NudgedWindowRect ?? next);
         if (strips.TryGetValue(drag.GroupId, out ITabStrip? strip))
         {
@@ -283,7 +288,7 @@ internal sealed class AgentCommandExecutor(
             TabMember m = members[i];
             IconBitmapData? bmp = icons.GetOrRequest(m.Identity.Hwnd, out string iconKey);
             if (bmp is not null) { strip.SetIconBitmap(iconKey, bmp); }
-            items.Add(new TabStripItem(m.Identity, m.Title, m.Identity == active, m.IsUnresponsive, iconKey));
+            items.Add(new TabStripItem(m.Identity, m.DisplayTitle, m.Identity == active, m.IsUnresponsive, iconKey, m.IsPinned, m.AccentColorHex, m.AutoGroupedRuleName));
         }
 
         return new TabStripViewModel(groupId, items, group?.DisplayMode == GroupDisplayMode.GroupMaximized);

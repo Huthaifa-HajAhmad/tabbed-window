@@ -2,12 +2,37 @@ using WindowsTabber.Core;
 
 namespace WindowsTabber.Strip;
 
+public sealed record StripVisualOptions(
+    BackdropTier BackdropTier,
+    TabStripStyle TabStyle,
+    int TintOpacityPercent,
+    string? AccentColorHex,
+    bool HoverPreviewsEnabled)
+{
+    public static StripVisualOptions Default { get; } = new(
+        BackdropTier.SystemTransient, TabStripStyle.Pill, 75, null, true);
+}
+
+public enum TabContextAction
+{
+    TogglePin = 1,
+    Rename = 2,
+    SetAccentColor = 3,
+    ResetCustomStyle = 4,
+    UndoAutoGroupAndDisableRule = 5,
+    Detach = 6,
+    Close = 7
+}
+
 public sealed record TabStripItem(
     WindowIdentity Identity,
     string Title,
     bool IsActive,
     bool IsUnresponsive = false,
-    string? IconKey = null);
+    string? IconKey = null,
+    bool IsPinned = false,
+    string? AccentColorHex = null,
+    string? AutoGroupedRuleName = null);
 
 public sealed record TabStripViewModel(
     Guid GroupId,
@@ -28,6 +53,7 @@ public interface ITabStrip : IDisposable
     event Action<WindowIdentity>? TabDetachRequested;
     event Action<WindowIdentity, int, int>? TabTearOffRequested;
     event Action<WindowIdentity, int>? TabReorderRequested;
+    event Action<WindowIdentity, TabContextAction, string?>? TabContextActionRequested;
     event Action<PixelRect>? OverflowRequested;
     event Action? MaximizeToggleRequested;
     event Action<int, int>? StripDragStarted;
@@ -39,8 +65,12 @@ public interface ITabStrip : IDisposable
     void SetZOrderAbove(nint anchorHwnd);
     void SetVisible(bool visible);
     void SetBackdropTier(BackdropTier tier);
+    void ApplyVisualOptions(StripVisualOptions options);
     void SetDropInsertIndex(int? index);
     void ShowNotice(string message, int durationMs = 2000);
     void SetIconBitmap(string iconKey, IconBitmapData? bitmap);
     PixelRect GetOverflowButtonScreenRect();
+    (WindowIdentity Identity, PixelRect TabScreenRect)? GetHoveredInactiveTabForPreview(long minDwellMs);
+    void CancelHoverPreview();
+    int ComputeDropInsertIndex(int clientX);
 }

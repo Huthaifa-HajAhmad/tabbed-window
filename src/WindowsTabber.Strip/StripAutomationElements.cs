@@ -71,6 +71,8 @@ internal sealed unsafe partial class StripAutomationHost
         {
             if (pRetVal is null) { return EPointer; }
             string title = string.IsNullOrWhiteSpace(item.Title) ? "Window" : item.Title;
+            if (item.IsPinned) { title += ", Pinned"; }
+            if (!string.IsNullOrWhiteSpace(item.AutoGroupedRuleName)) { title += $", Auto-grouped by {item.AutoGroupedRuleName}"; }
             if (item.IsUnresponsive) { title += " (Not responding)"; }
             *pRetVal = propertyId switch
             {
@@ -90,7 +92,7 @@ internal sealed unsafe partial class StripAutomationHost
                 0 => GetComPointer(host.Root, IidFragment),
                 1 when index + 1 < host.Tabs.Count => GetComPointer(host.Tabs[index + 1], IidFragment),
                 2 when index - 1 >= 0 => GetComPointer(host.Tabs[index - 1], IidFragment),
-                3 or 4 => GetComPointer(CloseButton, IidFragment),
+                3 or 4 when !item.IsPinned => GetComPointer(CloseButton, IidFragment),
                 _ => 0
             };
             return 0;

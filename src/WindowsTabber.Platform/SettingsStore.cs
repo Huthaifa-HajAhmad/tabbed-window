@@ -16,7 +16,7 @@ public sealed record SettingsLoadResult(
     ReadCommentHandling = JsonCommentHandling.Skip,
     AllowTrailingCommas = true,
     WriteIndented = true,
-    Converters = [typeof(JsonStringEnumConverter<InactiveWindowMode>), typeof(JsonStringEnumConverter<BackdropTier>), typeof(JsonStringEnumConverter<GroupingModifier>)])]
+    Converters = [typeof(JsonStringEnumConverter<InactiveWindowMode>), typeof(JsonStringEnumConverter<BackdropTier>), typeof(JsonStringEnumConverter<GroupingModifier>), typeof(JsonStringEnumConverter<TabStripStyle>)])]
 [JsonSerializable(typeof(AppSettings))]
 internal sealed partial class SettingsJsonContext : JsonSerializerContext;
 

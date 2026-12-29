@@ -10,12 +10,15 @@ public sealed record TrayMenuSnapshot(
 
 public enum TrayCommand
 {
-    GroupWith = 1,
-    TogglePause = 2,
-    UngroupAll = 3,
-    OpenSettings = 4,
-    ReloadSettings = 5,
-    Exit = 6
+    CommandPalette = 1,
+    GroupWith = 2,
+    SaveWorkspace = 3,
+    TogglePause = 4,
+    UngroupAll = 5,
+    OpenSettings = 6,
+    OpenSettingsJson = 7,
+    ReloadSettings = 8,
+    Exit = 9
 }
 
 /// <summary>
@@ -27,7 +30,7 @@ public enum TrayCommand
 public sealed unsafe class SystemTrayHost : IDisposable
 {
     private const string ClassName = "WindowsTabber.TrayHost";
-    private const uint WmNull = 0x0000, WmDestroy = 0x0002, WmHotKey = 0x0312, WmAppTray = 0x8000 + 42;
+    private const uint WmNull = 0x0000, WmDestroy = 0x0002, WmHotKey = 0x0312, WmAppTray = 0x8000 + 42, WmAppIpc = 0x8000 + 43;
     private const uint NimAdd = 0, NimModify = 1, NimDelete = 2, NimSetVersion = 4;
     private const uint NifMessage = 0x01, NifIcon = 0x02, NifTip = 0x04;
     private const uint NotifyIconVersion4 = 4, IconId = 1;
@@ -42,6 +45,7 @@ public sealed unsafe class SystemTrayHost : IDisposable
     private readonly Func<TrayMenuSnapshot> _getSnapshot;
     private readonly Action<TrayCommand> _onCommand;
     private readonly Func<int, bool> _onHotKey;
+    private readonly Action? _onIpcWake;
     private readonly nint _hwnd;
     private readonly nint _activeIcon;
     private readonly nint _pausedIcon;
@@ -56,11 +60,13 @@ public sealed unsafe class SystemTrayHost : IDisposable
         bool installTrayIcon,
         Func<TrayMenuSnapshot> getSnapshot,
         Action<TrayCommand> onCommand,
-        Func<int, bool> onHotKey)
+        Func<int, bool> onHotKey,
+        Action? onIpcWake = null)
     {
         _getSnapshot = getSnapshot;
         _onCommand = onCommand;
         _onHotKey = onHotKey;
+        _onIpcWake = onIpcWake;
         _wantsTrayIcon = installTrayIcon;
         EnsureClassRegistered();
         _hwnd = CreateWindowExW(0, ClassName, "Windows Tabber", 0x00CF0000u, 0, 0, 0, 0, 0, 0, GetModuleHandleW(null), 0);
@@ -69,6 +75,14 @@ public sealed unsafe class SystemTrayHost : IDisposable
         _activeIcon = CreateBadgeIcon(paused: false);
         _pausedIcon = CreateBadgeIcon(paused: true);
         if (_wantsTrayIcon) { AddOrRestoreTrayIcon(); }
+    }
+
+    public void PostIpcWake()
+    {
+        if (!_disposed && _hwnd != 0)
+        {
+            _ = PostMessageW(_hwnd, WmAppIpc, 0, 0);
+        }
     }
 
     public void RefreshStatus()
@@ -145,11 +159,14 @@ public sealed unsafe class SystemTrayHost : IDisposable
                 _ = AppendMenuW(menu, MfString | MfGrayed, 0, "⚠ " + snap.Warnings[i]);
             }
             _ = AppendMenuW(menu, MfSeparator, 0, null);
+            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.CommandPalette, "Command palette…");
             _ = AppendMenuW(menu, MfString | (snap.IsPaused ? MfGrayed : 0u), (nuint)TrayCommand.GroupWith, "Group with…");
+            _ = AppendMenuW(menu, MfString | (snap.GroupCount == 0 ? MfGrayed : 0u), (nuint)TrayCommand.SaveWorkspace, "Save active group as workspace…");
             _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.TogglePause, snap.IsPaused ? "Resume new grouping" : "Pause new grouping");
             _ = AppendMenuW(menu, MfString | (snap.GroupCount == 0 ? MfGrayed : 0u), (nuint)TrayCommand.UngroupAll, "Ungroup all");
             _ = AppendMenuW(menu, MfSeparator, 0, null);
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettings, "Open settings.json");
+            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettings, "Settings…");
+            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettingsJson, "Open settings.json");
             _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.ReloadSettings, "Reload settings");
             _ = AppendMenuW(menu, MfSeparator, 0, null);
             _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.Exit, "Exit");
@@ -224,6 +241,7 @@ public sealed unsafe class SystemTrayHost : IDisposable
         {
             if (!s_instances.TryGetValue(hwnd, out SystemTrayHost? self)) { return DefWindowProcW(hwnd, msg, wParam, lParam); }
             if (msg == WmHotKey) { return self._onHotKey((int)wParam) ? 0 : DefWindowProcW(hwnd, msg, wParam, lParam); }
+            if (msg == WmAppIpc) { self._onIpcWake?.Invoke(); return 0; }
             if (msg == WmAppTray)
             {
                 uint ev = (uint)(lParam & 0xFFFF);

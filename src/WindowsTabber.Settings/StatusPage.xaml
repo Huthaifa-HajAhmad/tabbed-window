@@ -1,0 +1,16 @@
+<Page
+    x:Class="WindowsTabber.Settings.StatusPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer>
+    <StackPanel Spacing="16" MaxWidth="740">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock Text="Status &amp; Active Groups" Style="{ThemeResource TitleTextBlockStyle}" />
+        <Button Content="Refresh" Click="OnRefreshClick" />
+      </StackPanel>
+      <TextBlock x:Name="SummaryText" Opacity="0.85" TextWrapping="Wrap" />
+      <StackPanel x:Name="WarningsPanel" Spacing="4" />
+      <StackPanel x:Name="GroupsPanel" Spacing="12" />
+    </StackPanel>
+  </ScrollViewer>
+</Page>

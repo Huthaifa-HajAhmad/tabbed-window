@@ -84,7 +84,7 @@ public sealed unsafe class StripBackdropController
         {
             ActiveTier = BackdropTier.SystemTransient;
             ReplaceBrush(backdropVisual, brush);
-            ReplaceBrush(tintVisual, compositor.CreateColorBrush(theme.TintColor(190)));
+            ReplaceBrush(tintVisual, compositor.CreateColorBrush(theme.TintColor(theme.GetTintAlpha(BackdropTier.SystemTransient))));
             return new BackdropResult(ActiveTier, hr.Value, false, "Host backdrop live glass applied.");
         }
 
@@ -106,7 +106,7 @@ public sealed unsafe class StripBackdropController
         {
             ActiveTier = BackdropTier.BlurredWallpaper;
             ReplaceBrush(backdropVisual, brush);
-            ReplaceBrush(tintVisual, compositor.CreateColorBrush(theme.TintColor(205)));
+            ReplaceBrush(tintVisual, compositor.CreateColorBrush(theme.TintColor(theme.GetTintAlpha(BackdropTier.BlurredWallpaper))));
             return new BackdropResult(ActiveTier, 0, true, "Blurred wallpaper brush applied.");
         }
 

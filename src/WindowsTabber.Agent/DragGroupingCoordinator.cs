@@ -164,7 +164,7 @@ internal sealed class DragGroupingCoordinator
     {
         Dictionary<nint, Guid> stripMap = BuildStripMap();
         DropTargetCandidate? raw = WindowDropScanner.FindDropTarget(
-            x, y, source.Hwnd, _preview.Hwnd, stripMap, _ownPid, _getExcluded(), _getState().StripGapDips, _isOnCurrentDesktop);
+            x, y, source.Hwnd, _preview.Hwnd, stripMap, _ownPid, _getExcluded(), _getState().StripGapDips, _isOnCurrentDesktop, _getState().StripHeightDips);
         if (raw is not { } candidate) { return null; }
 
         Guid? targetGroupId = candidate.ExistingGroupId ?? _getState().FindGroupByWindow(WindowInspector.TryGetIdentity(candidate.Hwnd) ?? default)?.Id;
@@ -201,7 +201,7 @@ internal sealed class DragGroupingCoordinator
         string label = target.IsRefused
             ? (target.RefusedReason == WindowExclusionReason.Elevated ? "Can't group: runs as administrator" : "Can't group: excluded in settings")
             : $"+ Group \"{incomingTitle}\"";
-        StripPlacementResult place = StripGeometry.ComputeDocked(target.TargetBounds, target.TargetWorkArea, target.TargetDpi, _getState().StripGapDips);
+        StripPlacementResult place = StripGeometry.ComputeDocked(target.TargetBounds, target.TargetWorkArea, target.TargetDpi, _getState().StripGapDips, _getState().StripHeightDips);
         _preview.Show(place.StripRect, target.TargetDpi, label, target.IsRefused, session.Source.Hwnd);
     }
 
@@ -212,14 +212,10 @@ internal sealed class DragGroupingCoordinator
         strip.SetDropInsertIndex(insertIndex);
     }
 
-    private int ComputeStripInsertIndex(ITabStrip strip, int cursorX, PixelRect stripBounds, uint dpi)
+    private static int ComputeStripInsertIndex(ITabStrip strip, int cursorX, PixelRect stripBounds, uint dpi)
     {
-        OverflowLayoutResult ov = strip.CurrentOverflow;
-        float scale = (dpi == 0 ? DpiScale.BaselineDpi : dpi) / (float)DpiScale.BaselineDpi;
-        int slot = (int)Math.Round(((cursorX - stripBounds.Left) - (StripOverflowLayout.OuterPaddingDip * scale)) / Math.Max(1f, ov.TabWidthPx + (StripOverflowLayout.TabGapDip * scale)));
-        int total = _getState().FindGroupByWindow(WindowInspector.TryGetIdentity(strip.Hwnd) ?? default)?.Members.Count
-            ?? (ov.VisibleStart + ov.VisibleCount + ov.HiddenCount);
-        return Math.Clamp(ov.VisibleStart + slot, 0, Math.Max(0, total));
+        _ = dpi;
+        return strip.ComputeDropInsertIndex(cursorX - stripBounds.Left);
     }
 
     private void ClearPreviewAndHighlight()

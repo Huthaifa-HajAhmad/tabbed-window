@@ -5,6 +5,7 @@ using Windows.Win32.Graphics.Direct2D.Common;
 using Windows.Win32.Graphics.Gdi;
 using Windows.Win32.UI.Accessibility;
 using Windows.Win32.UI.WindowsAndMessaging;
+using WindowsTabber.Core;
 
 namespace WindowsTabber.Strip;
 
@@ -18,6 +19,9 @@ internal sealed unsafe class StripTheme
     public bool IsHighContrast { get; private set; }
     public bool IsTransparencyEnabled { get; private set; } = true;
     public bool AreAnimationsEnabled { get; private set; } = true;
+    public TabStripStyle TabStyle { get; private set; } = TabStripStyle.Pill;
+    public int TintOpacityPercent { get; private set; } = 75;
+    public string? CustomAccentHex { get; private set; }
 
     private Color _hcWindow = Color.FromArgb(255, 0, 0, 0);
     private Color _hcWindowText = Color.FromArgb(255, 255, 255, 255);
@@ -26,6 +30,38 @@ internal sealed unsafe class StripTheme
     private Color _hcGrayText = Color.FromArgb(255, 192, 192, 192);
 
     public StripTheme() => Refresh();
+
+    public void SetVisualCustomization(TabStripStyle style, int tintOpacityPercent, string? accentColorHex)
+    {
+        TabStyle = style;
+        TintOpacityPercent = Math.Clamp(tintOpacityPercent, 0, 100);
+        CustomAccentHex = TabColorValidator.TryNormalizeHex(accentColorHex, out string? norm) ? norm : null;
+    }
+
+    public byte GetTintAlpha(BackdropTier tier)
+    {
+        if (tier == BackdropTier.SolidThemed || IsHighContrast || !IsTransparencyEnabled) { return 255; }
+        double t = TintOpacityPercent / 100.0;
+        int min = tier == BackdropTier.BlurredWallpaper ? 95 : 70;
+        int max = tier == BackdropTier.BlurredWallpaper ? 245 : 240;
+        return (byte)Math.Clamp((int)Math.Round(min + ((max - min) * t)), 0, 255);
+    }
+
+    public Color ParseAccentOrDefault(string? hexOverride)
+    {
+        if (IsHighContrast) { return _hcHighlight; }
+        if (TabColorValidator.TryParseRgb(hexOverride, out byte r1, out byte g1, out byte b1))
+        {
+            return Color.FromArgb(255, r1, g1, b1);
+        }
+
+        return AccentBorder;
+    }
+
+    public static D2D1_COLOR_F? TryToD2DColor(string? hex) =>
+        TabColorValidator.TryParseRgb(hex, out byte r, out byte g, out byte b)
+            ? new D2D1_COLOR_F { r = r / 255f, g = g / 255f, b = b / 255f, a = 1f }
+            : null;
 
     public void Refresh()
     {
@@ -76,7 +112,21 @@ internal sealed unsafe class StripTheme
             : (IsLight ? Color.FromArgb(16, 0, 0, 0) : Color.FromArgb(18, 255, 255, 255));
 
     public Color AccentBorder =>
-        IsHighContrast ? _hcHighlight : Color.FromArgb(255, 124, 58, 237);
+        IsHighContrast
+            ? _hcHighlight
+            : TabColorValidator.TryParseRgb(CustomAccentHex, out byte r, out byte g, out byte b)
+                ? Color.FromArgb(255, r, g, b)
+                : Color.FromArgb(255, 124, 58, 237);
+
+    public D2D1_COLOR_F DividerColorF =>
+        IsHighContrast ? ToD2D(_hcGrayText)
+        : IsLight ? new() { r = 0f, g = 0f, b = 0f, a = 0.16f }
+        : new() { r = 1f, g = 1f, b = 1f, a = 0.18f };
+
+    public Color UnderlinedActiveFill =>
+        IsHighContrast ? _hcHighlight
+        : IsLight ? Color.FromArgb(110, 255, 255, 255)
+        : Color.FromArgb(90, 255, 255, 255);
 
     public D2D1_COLOR_F AccentColorF => ToD2D(AccentBorder);
 

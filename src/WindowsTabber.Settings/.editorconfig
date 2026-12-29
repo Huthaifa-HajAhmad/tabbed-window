@@ -1,0 +1,5 @@
+[*.g.cs]
+generated_code = true
+
+[*.g.i.cs]
+generated_code = true

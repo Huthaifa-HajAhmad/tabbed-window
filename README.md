@@ -6,7 +6,13 @@ A native-feeling Windows 11 window-tabbing utility built on synchronized indepen
 
 ## Status
 
-**Phase 1 — MVP (Daily Use) Complete.** Ships with Mode C (`AlwaysMinimized`), Tier 1 Live Glass (auto solid fallback for High Contrast / transparency off), flush `36 DIP` strip (`stripGapDips` configurable in `%LOCALAPPDATA%\WindowsTabber\settings.json`), default exclusions for `explorer.exe`, `WindowsTerminal.exe`, and `Notepad.exe` (web browsers allowed by default), live `Ctrl`+drag ghost-strip preview, tab reorder/tear-off/overflow picker, non-blocking app icons, modal/minimize/maximize/Snap/virtual-desktop/WARP fundamentals, `Win+Alt` global hotkeys, and system tray controls.
+**Phase 2 — V1 (WinUI 3 Settings, Styles & Workspaces) Complete.** Builds on Phase 1 MVP (`AlwaysMinimized` Mode C, Tier 1 Live Glass with High Contrast / transparency-off fallback, default exclusions for `explorer.exe`, `WindowsTerminal.exe`, and `Notepad.exe` with browsers allowed, live `Ctrl`+drag ghost strip, overflow picker, icons, virtual desktops, WARP, and tray controls) with:
+- On-demand unpackaged WinUI 3 Settings app (`WindowsTabber.Settings`, zero idle RAM when closed) connected over a same-user secured local named pipe (`%LOCALAPPDATA%\WindowsTabber\settings.json` v2 with silent v1 migration).
+- Pill (36 DIP), Underlined (36 DIP), and Compact (30 DIP) tab styles, tint opacity slider, strip gap (`0..12 DIP`), global and per-tab `#RRGGBB` accents, custom tab rename, and pinned icon-only tabs.
+- Non-blocking DWM thumbnail hover previews (`DwmRegisterThumbnail`) with automatic card fallback.
+- Opt-in auto-grouping rules (off by default) with rule badges, undo & disable, and visual process-exclusion editor.
+- Saved named workspaces (`%LOCALAPPDATA%\WindowsTabber\workspaces.json`) with restore preview checkboxes and safe non-elevated app launching.
+- Searchable `Win+Alt+Space` command palette unifying tabs, actions, workspaces, and Settings.
 
 See [docs/architecture.md](docs/architecture.md) for locked design decisions, [AGENTS.md](AGENTS.md) for repository rules, and [docs/progress.md](docs/progress.md) for current progress.
 

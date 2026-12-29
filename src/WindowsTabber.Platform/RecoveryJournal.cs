@@ -12,7 +12,12 @@ public sealed record JournalMemberEntry(
     int Top,
     int Right,
     int Bottom,
-    bool IsActive)
+    bool IsActive,
+    bool IsPinned = false,
+    string? CustomTitle = null,
+    string? AccentColorHex = null,
+    Guid? AutoGroupedRuleId = null,
+    string? AutoGroupedRuleName = null)
 {
     public WindowIdentity ToIdentity() => new((nint)Hwnd, Pid, ProcessStartTicksUtc);
     public PixelRect ToBounds() => new(Left, Top, Right, Bottom);
@@ -73,7 +78,12 @@ public sealed class RecoveryJournal
                     member.Bounds.Top,
                     member.Bounds.Right,
                     member.Bounds.Bottom,
-                    member.Identity == group.ActiveWindow));
+                    member.Identity == group.ActiveWindow,
+                    member.IsPinned,
+                    member.CustomTitle,
+                    member.AccentColorHex,
+                    member.AutoGroupedRuleId,
+                    member.AutoGroupedRuleName));
             }
 
             PixelRect? restore = group.SavedRestoreRect;

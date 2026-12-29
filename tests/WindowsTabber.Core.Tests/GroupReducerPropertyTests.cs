@@ -38,7 +38,7 @@ public sealed class GroupReducerPropertyTests
         WindowIdentity b = Windows[rng.Next(Windows.Length)];
         PixelRect rect = new(100 + rng.Next(400), 80 + rng.Next(200), 900 + rng.Next(300), 700 + rng.Next(200));
 
-        return (rng.Next(21)) switch
+        return (rng.Next(25)) switch
         {
             0 => new GroupWindowsRequested(new(a, $"Win {step}", rect, 96, WorkArea), new(b, $"Win {step}B", rect, 96, WorkArea), rng.Next(2) == 0),
             1 when state.Groups.Count > 0 => new SwitchTabRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a),
@@ -60,6 +60,10 @@ public sealed class GroupReducerPropertyTests
             17 => new WindowResponsivenessChanged(a, rng.Next(2) == 0),
             18 => new ModalStateChanged(a, rng.Next(2) == 0),
             19 when state.Groups.Count > 0 => new VirtualDesktopVisibilityChanged(state.Groups[rng.Next(state.Groups.Count)].Id, rng.Next(2) == 0),
+            20 when state.Groups.Count > 0 => new SetTabPinnedRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a, rng.Next(2) == 0),
+            21 when state.Groups.Count > 0 => new SetTabCustomTitleRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a, rng.Next(2) == 0 ? $"Custom {step}" : null),
+            22 when state.Groups.Count > 0 => new SetTabAccentColorRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a, rng.Next(2) == 0 ? "#2563EB" : null),
+            23 => new StripHeightChanged(rng.Next(2) == 0 ? StripGeometry.CompactStripHeightDips : StripGeometry.StripHeightDips),
             _ => new WindowDestroyed(a)
         };
     }
@@ -93,9 +97,18 @@ public sealed class GroupReducerPropertyTests
                 Assert.Null(group.SavedRestoreRect);
             }
 
+            bool seenUnpinned = false;
             foreach (TabMember member in group.Members)
             {
                 Assert.True(seenWindows.Add(member.Identity), "Window belongs to more than one group.");
+                if (member.IsPinned)
+                {
+                    Assert.False(seenUnpinned, "Pinned tabs must remain in a contiguous prefix on the left.");
+                }
+                else
+                {
+                    seenUnpinned = true;
+                }
             }
         }
     }

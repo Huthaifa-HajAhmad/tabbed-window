@@ -120,7 +120,8 @@ internal sealed unsafe partial class StripAutomationHost
         int py = (int)Math.Round(y);
         for (int i = 0; i < _tabs.Count; i++)
         {
-            if (_getCloseScreenRect(i).Contains(px, py)) { return GetComPointer(_tabs[i].CloseButton, IidFragment); }
+            bool isPinned = i < _viewModel.Items.Count && _viewModel.Items[i].IsPinned;
+            if (!isPinned && _getCloseScreenRect(i).Contains(px, py)) { return GetComPointer(_tabs[i].CloseButton, IidFragment); }
             if (_getTabScreenRect(i).Contains(px, py)) { return GetComPointer(_tabs[i], IidFragment); }
         }
         return 0;

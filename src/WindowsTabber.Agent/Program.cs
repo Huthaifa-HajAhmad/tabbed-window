@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using WindowsTabber.Core;
 using WindowsTabber.Platform;
+using WindowsTabber.Strip;
 
 namespace WindowsTabber.Agent;
 
@@ -41,18 +42,27 @@ internal static class Program
 
         List<Process> demoChildren = [];
         DemoStageWindow? stage = null;
+        StripVisualOptions visualOptions = new(
+            effective.BackdropTier, effective.TabStyle, effective.TintOpacityPercent,
+            effective.AccentColorHex, effective.HoverPreviewsEnabled);
         using AgentHost host = new(
             effective.InactiveMode,
             effective.BackdropTier,
             options.JournalPath,
             effective.StripGapDips,
             effective.ExcludedProcesses,
-            effective.GroupingModifier);
+            effective.GroupingModifier,
+            visualOptions: visualOptions,
+            autoGroupingEnabled: effective.AutoGroupingEnabled,
+            autoGroupingRules: effective.AutoGroupingRules);
         using AgentRuntimeController runtime = new(
             host, settingsStore, effective, loaded.Warnings,
             enableTray: !options.NoTray && !options.DemoMode,
             enableHotkeys: !options.NoHotkeys && !options.DemoMode,
-            requestExit: () => stopRequested = true);
+            requestExit: () => stopRequested = true,
+            enableIpc: !options.DemoMode || !string.IsNullOrWhiteSpace(options.PipeName),
+            pipeName: options.PipeName,
+            workspacesPath: options.WorkspacesPath);
 
         if (options.DemoMode) { stage = StartDemoWindows(host, demoChildren, effective.InactiveMode, effective.BackdropTier); }
         else if (options.AttachHwnds.Count >= 2)
@@ -86,6 +96,7 @@ internal static class Program
                 }
 
                 host.Tick();
+                runtime.Tick();
                 if (exitAfterMs > 0 && Environment.TickCount64 - startTick >= exitAfterMs) { break; }
                 if (!isStopped()) { WaitMessage(); }
             }

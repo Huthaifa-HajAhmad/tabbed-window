@@ -60,7 +60,13 @@ internal static class AgentHostHelpers
                     m.ToBounds(),
                     WindowInspector.GetWindowDpi(id.Hwnd),
                     WindowInspector.GetMonitorWorkArea(id.Hwnd),
-                    WindowInspector.IsWindowMinimized(id.Hwnd)));
+                    WindowInspector.IsWindowMinimized(id.Hwnd),
+                    IsUnresponsive: false,
+                    m.IsPinned,
+                    m.CustomTitle,
+                    m.AccentColorHex,
+                    m.AutoGroupedRuleId,
+                    m.AutoGroupedRuleName));
                 if (m.IsActive) { activeId = id; }
             }
 
