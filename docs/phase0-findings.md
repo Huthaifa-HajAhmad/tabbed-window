@@ -96,16 +96,17 @@ Observations:
 - Process handles, GDI objects, and USER objects returned to or below baseline (`447 -> 440` handles, `0 -> 0` GDI, `6 -> 6` USER), confirming no handle leak across 1,000 cycles with the rounded-rect pill visuals and cached DirectWrite formats.
 - Private memory growth flattened from `+17.32 MB` (cycles 0–500) to `+1.01 MB` (cycles 500–1,000) and dropped back to `61.40 MB` once the shared Direct3D/Direct2D host was disposed. `AgentCommandExecutor` also calls `TrimGraphicsMemory()` when the last strip closes.
 
-## Visual & Human Review Items (Pending Owner Decision)
+## Owner Decisions Locked (Phase 0 Sign-Off)
 
-Automated probes cannot judge visual craft or real-app ergonomics. Launch the single interactive demo stage to toggle Modes A/B/C and Backdrops 1/2/3 live with no restarts:
+The interactive demo (`dotnet run --project src/WindowsTabber.Agent -c Release -- --demo`) validated the core trade-offs, and the following defaults are now locked for Phase 1 (MVP):
+
+1. **Inactive-tab strategy — Mode C (`AlwaysMinimized`):** Locked. Stacked modes (A and B) intentionally exposed how translucent active windows let inactive tabs show through and how larger minimum-size windows peek past the active edge; hide-on-drag adds no benefit over always minimizing inactive tabs with `SW_SHOWMINNOACTIVE`.
+2. **Default backdrop — Tier 1 (Live Glass):** Locked as the default (`CreateHostBackdropBrush` + `DWMWA_USE_HOSTBACKDROPBRUSH`), with automatic solid fallback for High Contrast or transparency-off modes. Additional backdrop, tint, and style customizations will be added in MVP JSON settings and V1 Settings UI.
+3. **Strip placement — flush above the frame (`36 DIP`):** Initial default, with floating gap (e.g., `0` vs. `4` DIP) and layout styling planned as user customizations in later phases.
+4. **Native-tabbed apps excluded by default:** Apps that already ship their own tab interface — such as File Explorer (`explorer.exe`), Windows Terminal (`WindowsTerminal.exe`), modern web browsers (`chrome.exe`, `msedge.exe`, `firefox.exe`, `brave.exe`, `vivaldi.exe`, `opera.exe`, `arc.exe`, `zen.exe`), and Windows 11 Notepad (`Notepad.exe`) — will be excluded by default in Phase 1 via an inspectable, user-overridable list.
+
+Demo command kept for reference:
 
 ```powershell
 dotnet run --project src/WindowsTabber.Agent -c Release -- --demo
 ```
-
-Decisions needed before locking MVP:
-1. Preferred inactive-tab strategy (`A` Stacked, `B` Hide on Drag, or `C` Always Minimized).
-2. Preferred default backdrop tier (`1` Live Glass, `2` Blurred Wallpaper, or `3` Solid Themed).
-3. Strip placement: flush directly against the window top edge, or floating with a ~4 DIP gap.
-4. Manual Windows Narrator pass and quick smoke test on Chrome, Explorer, Windows Terminal, and VS Code.
