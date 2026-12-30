@@ -1,17 +1,23 @@
-# Windows Tabber — Project Guide
+# Tabbed Window — Project Guide
 
-Windows Tabber adds a clean, browser-style tab strip above normal Windows 11 application windows without reparenting or injecting code into other apps.
+Tabbed Window adds a clean, browser-style tab strip above normal Windows 11 application windows without reparenting or injecting code into other apps.
+
+## Project Guidance
+
+- [Design principles](docs/design-principles.md) — Read when two options compete, or when a change affects safety, defaults or visual style.
+- [Project goals](docs/project-goals.md) — Read before adding a feature or changing scope. Compare benchmark numbers before and after any change to speed, memory or dragging.
+- [Roadmap](docs/roadmap.md) — Read to find what comes next.
 
 ## Project Map
 
-- `src/WindowsTabber.Core` (`net10.0`) — Pure state reducer, window identity, and geometry math. Zero Win32 or OS dependencies.
-- `src/WindowsTabber.Platform` (`net10.0-windows10.0.26100.0`) — Win32 window inspection, event hooks (`SetWinEventHook`), non-blocking window placement, DPI helpers, and the crash-recovery journal (`CsWin32`).
-- `src/WindowsTabber.Strip` (`net10.0-windows10.0.26100.0`) — Plain Win32 non-activating strip window rendered with `Windows.UI.Composition`, Direct2D/DirectWrite text, three-tier backdrop support, and a UI Automation provider.
-- `src/WindowsTabber.Agent` (`net10.0-windows10.0.26100.0`) — Single-UI-thread process that wires Core, Platform, and Strip together, with CLI flags for Phase 0 testing and demo runs.
-- `tests/WindowsTabber.Core.Tests` — Deterministic unit tests and seeded random-sequence property tests for `Core`.
-- `tests/WindowsTabber.FixtureApp` — Controllable Win32 test window (minimum size, translucency, close refusal, simulated hang, ready file).
-- `tests/WindowsTabber.Integration.Tests` — Real-desktop HWND tests (grouping, hung app responsiveness, UI Automation, forced-kill crash recovery).
-- `tests/WindowsTabber.Bench` — Automated benchmark and probe harness (modes A/B/C, idle CPU, memory, drag lag, 1,000-cycle leak check, backdrop tiers, Native AOT check).
+- `src/TabbedWindow.Core` (`net10.0`) — Pure state reducer, window identity, and geometry math. Zero Win32 or OS dependencies.
+- `src/TabbedWindow.Platform` (`net10.0-windows10.0.26100.0`) — Win32 window inspection, event hooks (`SetWinEventHook`), non-blocking window placement, DPI helpers, and the crash-recovery journal (`CsWin32`).
+- `src/TabbedWindow.Strip` (`net10.0-windows10.0.26100.0`) — Plain Win32 non-activating strip window rendered with `Windows.UI.Composition`, Direct2D/DirectWrite text, three-tier backdrop support, and a UI Automation provider.
+- `src/TabbedWindow.Agent` (`net10.0-windows10.0.26100.0`) — Single-UI-thread process that wires Core, Platform, and Strip together, with CLI flags for Phase 0 testing and demo runs.
+- `tests/TabbedWindow.Core.Tests` — Deterministic unit tests and seeded random-sequence property tests for `Core`.
+- `tests/TabbedWindow.FixtureApp` — Controllable Win32 test window (minimum size, translucency, close refusal, simulated hang, ready file).
+- `tests/TabbedWindow.Integration.Tests` — Real-desktop HWND tests (grouping, hung app responsiveness, UI Automation, forced-kill crash recovery).
+- `tests/TabbedWindow.Bench` — Automated benchmark and probe harness (modes A/B/C, idle CPU, memory, drag lag, 1,000-cycle leak check, backdrop tiers, Native AOT check).
 
 ## Non-Negotiable Win32 Safety Rules
 
@@ -34,7 +40,7 @@ Windows Tabber adds a clean, browser-style tab strip above normal Windows 11 app
 
 ## Testing & Verification Workflow
 
-- **TDD by default:** Write a failing test in `WindowsTabber.Core.Tests` first, run `dotnet test`, confirm it fails for the expected reason, write minimal code to pass, then refactor. Skip TDD only for clear hinges (config files, generated bindings, thin exploratory OS spikes) and note the reason in `docs/progress.md`.
+- **TDD by default:** Write a failing test in `TabbedWindow.Core.Tests` first, run `dotnet test`, confirm it fails for the expected reason, write minimal code to pass, then refactor. Skip TDD only for clear hinges (config files, generated bindings, thin exploratory OS spikes) and note the reason in `docs/progress.md`.
 - **Full-log verification:** Never judge pass/fail from filtered or piped output. Redirect full command output to `artifacts/logs/<name>.log`, then inspect the exit code and summary.
 - **UI & visual decisions:** Pause and ask the project owner before locking visual styling, backdrop feel, or inactive-tab behavior.
 
@@ -42,14 +48,14 @@ Windows Tabber adds a clean, browser-style tab strip above normal Windows 11 app
 
 ```powershell
 # Build entire solution
-dotnet build WindowsTabber.sln -c Release > artifacts\logs\build.log 2>&1
+dotnet build TabbedWindow.sln -c Release > artifacts\logs\build.log 2>&1
 
 # Run all tests (unit + real-desktop integration)
-dotnet test WindowsTabber.sln -c Release > artifacts\logs\test.log 2>&1
+dotnet test TabbedWindow.sln -c Release > artifacts\logs\test.log 2>&1
 
 # Run Phase 0 visual demo
-dotnet run --project src/WindowsTabber.Agent -c Release -- --demo --inactive-mode A --backdrop 1
+dotnet run --project src/TabbedWindow.Agent -c Release -- --demo --inactive-mode A --backdrop 1
 
 # Run Phase 0 benchmarks and probes
-dotnet run --project tests/WindowsTabber.Bench -c Release
+dotnet run --project tests/TabbedWindow.Bench -c Release
 ```

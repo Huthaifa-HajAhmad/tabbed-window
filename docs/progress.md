@@ -1,5 +1,7 @@
 # Progress
 
+> The product was called **Windows Tabber** until Phase 4. Older entries keep the old project, file and log names.
+
 ## Milestone 1: Step 0 & Phase 0 (Vertical Proof)
 
 - [x] **Step 0.1** — Install `.NET 10 SDK` (`10.0.405`) via `winget` and verify `dotnet --list-sdks`
@@ -44,6 +46,13 @@
 - [x] **Phase 3.9** — Pre-review full verification: `phase3-build-a.log` (`0` warnings, `0` errors), `phase3-test-a.log` (`117/117` Core + `39/39` Integration), `phase3-bench.log` (idle CPU `0.0468%` @ 3g / `0.0156%` @ 5g, `68.23 MB` private mem, `0.22 MB/group`, drag `3.09 ms` @ 60 Hz / `1.11 ms` @ 120 Hz with `0 px` delta, 1,000-cycle handles `519 -> 513` / GDI `40 -> 40` / USER `6 -> 6`, Native AOT `10.27 MB` live-strip + named-pipe round trip), `phase3-release.log` (portable ZIP `99.6 MB`, Inno Setup `.exe` `67.3 MB`, isolated silent install/uninstall verified)
 - [x] **Phase 3.10** — Independent read-only review complete; all 17 High/Medium/Low findings resolved (redirect re-validation, repo-path/userinfo/port URL checks, symmetric portable ZIP checks, JSON/forward-slash path redaction, UTF-8 no-BOM manifests, bounded manifest reads, `.part` cleanup, throwing post-swap rollback + isolated probe `--workspaces-path`, offline startup guard, `AgentReleaseBridge` thread safety + teardown clear, IPC `CancellationToken` forwarding, crash-log `InnerException`/context redaction, stable UIA RuntimeIds, `OverflowButtonProvider` guards, popup `WM_CTLCOLOR*` dark-mode parity, High Contrast Settings preview, prerelease `NumericVersion`, CI hardening) plus `SWP_SHOWWINDOW` first-show hardening across `NativeStripWindow`, `FixtureApp`, and `VisualAndBehaviorTests`. Final verification: `phase3-final-build.log` (exit `0`, `0` warnings, `0` errors), `phase3-final-test.log` (`121/121` Core, `57 ms`; `40/40` Integration, `44 s`), `phase3-final-bench.log` (idle CPU `0.0312%` @ 3g / `0.0781%` @ 4g / `0.1247%` @ 5g, private mem `68.42 MB` @ 3g / `68.77 MB` @ 5g, marginal `0.17 MB/group`, drag `1.27 ms p95 @ 60 Hz` / `1.32 ms p95 @ 120 Hz` with `0 px` delta & `0` timeouts, 1,000-cycle handles `516 -> 510` / GDI `40 -> 40` / USER `6 -> 6`, `61.16 MB` after host dispose, backdrops Tiers 1/2/3 `0x00000000`, Native AOT `10.21 MB` live-strip + named-pipe round trip), `phase3-final-release.log` (portable ZIP `99.57 MB`, Inno Setup `.exe` `67.24 MB`, UTF-8 no-BOM `update-manifest.json` `0x7B` & `SHA256SUMS.txt` `0x23`, isolated silent install/uninstall pass, zero files `> 300` lines). **Milestone 4 complete.**
 
+## Milestone 5: Phase 4 — Name and Logo
+
+- [x] **Phase 4.1** — Owner chose the name **Tabbed Window** and the "strip over window" logo.
+- [x] **Phase 4.2** — Renamed projects, namespaces, program files, visible text, installer, data folder, registry value, pipe name, signing variables (`WT_` to `TW_`), update address and GitHub repository.
+- [x] **Phase 4.3** — `assets/icon.svg` is the only icon source. `scripts/generate-icon.ps1` builds `icon.ico` and the grey `icon-paused.ico` from it. The tray and Settings windows use these files (`AppIconLoaderTests`: compile failure in `phase4-red.log`, then passing in `phase4-integration.log`).
+- [ ] **Phase 4.4** — Official trademark search (USPTO, EUIPO, WIPO).
+
 ## TDD Hinges Logged
 
 - Step 0.2 config/docs files: configuration and documentation only (no executable behavior).
@@ -51,3 +60,4 @@
 - Phase 1.2–1.4 Win32/COM/WIC/Composition/Tray/Hotkey adapters: verified via real-desktop integration tests (`WindowsTabber.Integration.Tests`), real Edge/Notepad checks, and `WindowsTabber.Bench` Native AOT smoke run.
 - Phase 2.2–2.5 Named-pipe IPC, DWM thumbnails, WinUI 3 XAML pages, and launcher glue: verified via `Phase2IpcAndRulesTests`, `Phase2WorkspacesAndUiTests`, live `WindowsTabber.Settings.exe` smoke lifecycle, and `WindowsTabber.Bench` Native AOT named-pipe round trip.
 - Phase 3.1/3.3–3.6 Icon script, Win32 `WinVerifyTrust`/registry/monitor/UIA adapters, installer `.iss`, PowerShell build/sign scripts, and CI workflow: verified via `Phase3CompatibilityTests`, `Phase3ReleaseAndA11yTests`, `WindowsTabber.Bench` Native AOT publish, `scripts/build-release.ps1` live co-located smoke test, and isolated Inno Setup silent install/uninstall.
+- Phase 4 Settings window icon: one line of WinUI setup, checked by asking the live window for its icon.

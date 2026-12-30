@@ -27,18 +27,18 @@ jobs:
 
       - name: Build solution (Release, warnings as errors)
         shell: pwsh
-        run: dotnet build WindowsTabber.sln -c Release --nologo
+        run: dotnet build TabbedWindow.sln -c Release --nologo
 
       - name: Run Core unit & property tests
         shell: pwsh
-        run: dotnet test tests/WindowsTabber.Core.Tests/WindowsTabber.Core.Tests.csproj -c Release --no-build --nologo
+        run: dotnet test tests/TabbedWindow.Core.Tests/TabbedWindow.Core.Tests.csproj -c Release --no-build --nologo
 
       - name: Verify Native AOT publish (Agent)
         shell: pwsh
         run: |
           $vsInstaller = "C:\Program Files (x86)\Microsoft Visual Studio\Installer"
           if (Test-Path $vsInstaller) { $env:PATH = "$vsInstaller;$env:PATH" }
-          dotnet publish src/WindowsTabber.Agent/WindowsTabber.Agent.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/aot-ci --nologo
+          dotnet publish src/TabbedWindow.Agent/TabbedWindow.Agent.csproj -c Release -r win-x64 -p:PublishAot=true -o artifacts/aot-ci --nologo
 
   package-release:
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
@@ -67,23 +67,23 @@ jobs:
         env:
           INPUT_VERSION: ${{ github.event.inputs.version }}
           REF_NAME: ${{ github.ref_name }}
-          WT_SIGN_CERT_PFX_BASE64: ${{ secrets.WT_SIGN_CERT_PFX_BASE64 }}
-          WT_SIGN_CERT_PASSWORD: ${{ secrets.WT_SIGN_CERT_PASSWORD }}
-          WT_SIGN_THUMBPRINT: ${{ secrets.WT_SIGN_THUMBPRINT }}
-          WT_TRUSTED_SIGNING_METADATA: ${{ secrets.WT_TRUSTED_SIGNING_METADATA }}
-          WT_TRUSTED_SIGNING_DLIB: ${{ secrets.WT_TRUSTED_SIGNING_DLIB }}
+          TW_SIGN_CERT_PFX_BASE64: ${{ secrets.TW_SIGN_CERT_PFX_BASE64 }}
+          TW_SIGN_CERT_PASSWORD: ${{ secrets.TW_SIGN_CERT_PASSWORD }}
+          TW_SIGN_THUMBPRINT: ${{ secrets.TW_SIGN_THUMBPRINT }}
+          TW_TRUSTED_SIGNING_METADATA: ${{ secrets.TW_TRUSTED_SIGNING_METADATA }}
+          TW_TRUSTED_SIGNING_DLIB: ${{ secrets.TW_TRUSTED_SIGNING_DLIB }}
         run: |
           $ver = $env:INPUT_VERSION
           if ([string]::IsNullOrWhiteSpace($ver)) {
             $ver = $env:REF_NAME.TrimStart('v')
           }
-          $signFlag = if ($env:WT_SIGN_CERT_PFX_BASE64 -or $env:WT_SIGN_THUMBPRINT -or $env:WT_TRUSTED_SIGNING_METADATA) { @("-Sign", "-RequireSigning") } else { @() }
+          $signFlag = if ($env:TW_SIGN_CERT_PFX_BASE64 -or $env:TW_SIGN_THUMBPRINT -or $env:TW_TRUSTED_SIGNING_METADATA) { @("-Sign", "-RequireSigning") } else { @() }
           .\scripts\build-release.ps1 -Version $ver -SkipTests -SkipSmokeTest @signFlag
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: windows-tabber-release
+          name: tabbed-window-release
           path: |
             artifacts/release/*.exe
             artifacts/release/*.zip

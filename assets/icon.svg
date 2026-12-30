@@ -1,4 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#7c3aed"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="600" fill="#ffffff">WT</text>
+  <!-- Source for every app icon. scripts/generate-icon.ps1 reads these shapes, so use only <rect> and top-to-bottom gradients with two stops. -->
+  <!-- Edges sit on multiples of 4, which are whole pixels at 16x16. -->
+  <defs>
+    <linearGradient id="active" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FF8A66"/>
+      <stop offset="1" stop-color="#F4573A"/>
+    </linearGradient>
+    <linearGradient id="inactive" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9DB3FF"/>
+      <stop offset="1" stop-color="#7690F2"/>
+    </linearGradient>
+    <linearGradient id="window" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4C70F0"/>
+      <stop offset="1" stop-color="#2B49C4"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="32" height="16" rx="7" fill="url(#active)"/>
+  <rect x="40" y="4" width="20" height="16" rx="7" fill="url(#inactive)"/>
+  <rect x="4" y="24" width="56" height="36" rx="9" fill="url(#window)"/>
 </svg>

@@ -10,8 +10,8 @@
     <VersionPrefix>1.0.0</VersionPrefix>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
-    <Product>Windows Tabber</Product>
-    <Company>Windows Tabber Contributors</Company>
-    <Copyright>Copyright (c) Windows Tabber Contributors</Copyright>
+    <Product>Tabbed Window</Product>
+    <Company>Tabbed Window Contributors</Company>
+    <Copyright>Copyright (c) Tabbed Window Contributors</Copyright>
   </PropertyGroup>
 </Project>
