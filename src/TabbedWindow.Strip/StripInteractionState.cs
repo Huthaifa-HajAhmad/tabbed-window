@@ -36,13 +36,13 @@ internal sealed class StripInteractionState
         ReorderInsertIndex = null;
     }
 
-    public bool UpdateTabDrag(int x, int y, OverflowLayoutResult overflow, int totalCount, uint dpi, bool draggingPinned = false, int pinnedCount = 0)
+    public bool UpdateTabDrag(int x, int y, OverflowLayoutResult overflow, int totalCount, StripMetrics metrics, bool draggingPinned = false, int pinnedCount = 0)
     {
         int dx = Math.Abs(x - StartX);
         int dy = Math.Abs(y - StartY);
-        int tearOffPx = DpiScale.DipToPixels(TearOffThresholdDip, dpi);
-        int returnPx = DpiScale.DipToPixels(TearOffReturnDip, dpi);
-        int reorderPx = DpiScale.DipToPixels(ReorderThresholdDip, dpi);
+        int tearOffPx = DpiScale.DipToPixels(TearOffThresholdDip, metrics.Dpi);
+        int returnPx = DpiScale.DipToPixels(TearOffReturnDip, metrics.Dpi);
+        int reorderPx = DpiScale.DipToPixels(ReorderThresholdDip, metrics.Dpi);
 
         if (dy >= tearOffPx && !draggingPinned)
         {
@@ -60,7 +60,7 @@ internal sealed class StripInteractionState
         if (!IsTearingOff && (IsReordering || dx >= reorderPx))
         {
             IsReordering = true;
-            ReorderInsertIndex = StripLayout.ComputeInsertIndex(x, overflow, totalCount, dpi, draggingPinned, pinnedCount);
+            ReorderInsertIndex = StripLayout.ComputeInsertIndex(x, overflow, totalCount, metrics, draggingPinned, pinnedCount);
             return true;
         }
 

@@ -53,6 +53,15 @@
 - [x] **Phase 4.3** — `assets/icon.svg` is the only icon source. `scripts/generate-icon.ps1` builds `icon.ico` and the grey `icon-paused.ico` from it. The tray and Settings windows use these files (`AppIconLoaderTests`: compile failure in `phase4-red.log`, then passing in `phase4-integration.log`).
 - [ ] **Phase 4.4** — Official trademark search (USPTO, EUIPO, WIPO).
 
+## Milestone 6: Phase 5 — Public Beta (in progress)
+
+- [x] **Phase 5.1** — Look and feel: nine themes, light/dark mode, eight tab styles (Connected default; Blended, Floating, Filled and Outlined are new), corner radius, tab width, text size, icon and close button options. Defaults changed from Pill + Live Glass to Connected + Solid.
+- [x] **Phase 5.2** — Redesigned popups and Settings, with a live preview and a "Get started" page on first run.
+- [x] **Phase 5.3** — Updates open the download page. No console window opens on a normal start.
+- [x] **Phase 5.4** — Corners: the strip continues into the window's round corners and uses the same half-transparent side line as Windows. Checked at 100% scaling only.
+- [x] **Phase 5.5** — Verification: Core `170/170`, Integration `70/70`, build with 0 warnings, `scripts/build-release.ps1 -SkipTests` with smoke test. Benchmarks: idle CPU `0.03–0.06%`, `68.7 MB`, drag p95 `4.99 ms @ 60 Hz` and `6.07 ms @ 120 Hz` on a busy computer. In alternating runs under the same load the drag delay was about 2 ms (1.5 times) higher than in commit `5e41f43`, because the corner piece moves with the strip.
+- [x] **Phase 5.6** — Independent review: 15 findings fixed. The strip follows its window even when a combined window move fails, unchanged window order causes no work, an edit made just before Settings closes is saved, a slow answer cannot replace a newer edit, Blended never shows another tab's color, and "Save the current group" uses the group used last. Core `173/173`, Integration `98/98`, 0 warnings, release build with smoke test. Alternating runs of commit `5e41f43` and this version now give the same drag delay (median about 1.0-1.2 ms, p95 1.3-2.4 ms), so the slowdown noted in Phase 5.5 is gone. Full benchmark on a busier computer: idle CPU `0.05–0.06%`, `68.6 MB`, drag p95 `3.84 ms @ 60 Hz` and `5.69 ms @ 120 Hz`, AOT `10.46 MB`.
+
 ## TDD Hinges Logged
 
 - Step 0.2 config/docs files: configuration and documentation only (no executable behavior).
@@ -60,4 +69,6 @@
 - Phase 1.2–1.4 Win32/COM/WIC/Composition/Tray/Hotkey adapters: verified via real-desktop integration tests (`WindowsTabber.Integration.Tests`), real Edge/Notepad checks, and `WindowsTabber.Bench` Native AOT smoke run.
 - Phase 2.2–2.5 Named-pipe IPC, DWM thumbnails, WinUI 3 XAML pages, and launcher glue: verified via `Phase2IpcAndRulesTests`, `Phase2WorkspacesAndUiTests`, live `WindowsTabber.Settings.exe` smoke lifecycle, and `WindowsTabber.Bench` Native AOT named-pipe round trip.
 - Phase 3.1/3.3–3.6 Icon script, Win32 `WinVerifyTrust`/registry/monitor/UIA adapters, installer `.iss`, PowerShell build/sign scripts, and CI workflow: verified via `Phase3CompatibilityTests`, `Phase3ReleaseAndA11yTests`, `WindowsTabber.Bench` Native AOT publish, `scripts/build-release.ps1` live co-located smoke test, and isolated Inno Setup silent install/uninstall.
+- Phase 5 XAML pages, popup drawing and the tab drawing of the new styles: visual layout, checked with screenshots in light and dark mode. Colors, saved settings, corner fill and title bar color have automated tests. The tests for corner outline and title bar color were written after the code; the outline test was then seen failing with the fix removed.
+- Phase 5.6 without a new test: font replacement in the search popup (only the order of two steps changed), opening files through Windows (needs a computer without a matching program), theme tiles that keep their content, and live light/dark detection in Settings (needs a change of the Windows setting).
 - Phase 4 Settings window icon: one line of WinUI setup, checked by asking the live window for its icon.

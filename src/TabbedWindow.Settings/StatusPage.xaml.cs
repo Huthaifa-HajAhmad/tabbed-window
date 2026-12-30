@@ -1,108 +1,120 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Navigation;
 using TabbedWindow.Core;
 
 namespace TabbedWindow.Settings;
 
-public sealed partial class StatusPage : Page
+public sealed partial class StatusPage : ControllerPage
 {
-    private SettingsController? _controller;
-
     public StatusPage() => InitializeComponent();
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    protected override void ShowState()
     {
-        base.OnNavigatedTo(e);
-        _controller = e.Parameter as SettingsController;
-        if (_controller is null) { return; }
-        _controller.StateChanged += SyncFromController;
-        SyncFromController();
-    }
+        ShowSummary();
+        ShowUpdate();
+        ReportFolderRow.Description = GetReportText();
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        base.OnNavigatedFrom(e);
-        if (_controller is not null) { _controller.StateChanged -= SyncFromController; }
-    }
-
-    private void SyncFromController()
-    {
-        if (!DispatcherQueue.HasThreadAccess) { _ = DispatcherQueue.TryEnqueue(SyncFromController); return; }
-        if (_controller is null) { return; }
         WarningsPanel.Children.Clear();
+        foreach (string warning in Controller.Warnings)
+        {
+            WarningsPanel.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Message = warning });
+        }
+
         GroupsPanel.Children.Clear();
-
-        foreach (string warning in _controller.Warnings)
-        {
-            WarningsPanel.Children.Add(new TextBlock { Text = $"Warning: {warning}", TextWrapping = TextWrapping.Wrap });
-        }
-
-        if (_controller.AgentStatus is not { } status)
-        {
-            SummaryText.Text = $"Version {SettingsController.AppVersion} · Agent offline · Start with Windows: {(_controller.StartWithWindows ? "On" : "Off")} · Settings: {_controller.SettingsFilePath}";
-        }
-        else
-        {
-            SummaryText.Text = $"Version {status.AppVersion} · Agent PID {status.AgentPid} · {(status.IsPaused ? "Paused" : "Active")} · {status.ActiveGroupCount} groups · Start with Windows: {(_controller.StartWithWindows ? "On" : "Off")}";
-        }
-
-        CrashText.Text = _controller.LastCrashSummary is { } crash
-            ? $"Last local crash log: {crash}"
-            : "Local crash logs: none recorded.";
-        UpdateStatusText.Text = _controller.LastUpdateCheck?.Message ?? "Manual check only (no automatic network requests unless enabled in Behavior).";
-        DiagnosticsStatusText.Text = _controller.LastDiagnosticsZipPath is { } zip ? $"Last exported bundle: {zip}" : string.Empty;
-        if (_controller.AgentStatus is not { } activeStatus) { return; }
-        foreach (ActiveGroupSummary group in activeStatus.Groups)
-        {
-            StackPanel card = new() { Spacing = 6 };
-            Grid header = new();
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            header.Children.Add(new TextBlock { Text = $"Group ({group.Tabs.Count} tabs · {group.DisplayMode})", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            Button ungroup = new() { Content = "Ungroup", Tag = group.GroupId };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(ungroup, $"Ungroup group with {group.Tabs.Count} tabs");
-            ungroup.Click += OnUngroupClick;
-            Grid.SetColumn(ungroup, 1);
-            header.Children.Add(ungroup);
-            card.Children.Add(header);
-
-            foreach (ActiveTabSummary tab in group.Tabs)
-            {
-                List<string> tags = [tab.ProcessName];
-                if (tab.IsActive) { tags.Add("Active"); }
-                if (tab.IsPinned) { tags.Add("Pinned"); }
-                if (tab.IsUnresponsive) { tags.Add("Not responding"); }
-                if (!string.IsNullOrWhiteSpace(tab.AutoGroupedRuleName)) { tags.Add($"Rule: {tab.AutoGroupedRuleName}"); }
-
-                StackPanel tabRow = new() { Orientation = Orientation.Horizontal, Spacing = 8 };
-                tabRow.Children.Add(new TextBlock { Text = $"• {tab.DisplayTitle} ({string.Join(", ", tags)})", VerticalAlignment = VerticalAlignment.Center });
-                if (tab.AutoGroupedRuleId is { } rid)
-                {
-                    Button disable = new() { Content = "Disable Rule", Tag = rid };
-                    Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(disable, $"Disable auto-grouping rule {tab.AutoGroupedRuleName}");
-                    disable.Click += OnDisableRuleClick;
-                    tabRow.Children.Add(disable);
-                }
-
-                card.Children.Add(tabRow);
-            }
-
-            GroupsPanel.Children.Add(new Border
-            {
-                Padding = new Thickness(12),
-                CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(1),
-                BorderBrush = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
-                Child = card
-            });
-        }
+        IReadOnlyList<ActiveGroupSummary> groups = Controller.AgentStatus?.Groups ?? [];
+        if (groups.Count == 0) { GroupsPanel.Children.Add(new SettingRow { Header = "No groups right now", Description = "Groups you make appear here." }); }
+        foreach (ActiveGroupSummary group in groups) { GroupsPanel.Children.Add(CreateGroupCard(group)); }
     }
 
-    private async void OnRefreshClick(object sender, RoutedEventArgs e) { if (_controller is not null) { await _controller.RefreshAsync(); } }
-    private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e) { if (_controller is not null) { await _controller.CheckForUpdatesAsync(); } }
-    private async void OnExportDiagnosticsClick(object sender, RoutedEventArgs e) { if (_controller is not null) { await _controller.ExportDiagnosticsAsync(IncludeTitlesCheckBox.IsChecked == true); } }
-    private void OnOpenDiagnosticsFolderClick(object sender, RoutedEventArgs e) => SettingsController.OpenDiagnosticsFolder();
-    private async void OnUngroupClick(object sender, RoutedEventArgs e) { if (_controller is not null && (sender as Button)?.Tag is Guid id) { await _controller.UngroupGroupAsync(id); } }
-    private async void OnDisableRuleClick(object sender, RoutedEventArgs e) { if (_controller is not null && (sender as Button)?.Tag is Guid rid) { await _controller.DisableRuleAsync(rid); } }
+    private void ShowSummary()
+    {
+        AgentStatusSnapshot? status = Controller.AgentStatus;
+        SummaryRow.Header = status switch
+        {
+            null => "Tabbed Window is not running",
+            { IsPaused: true } => "Grouping is paused",
+            _ => "Tabbed Window is running"
+        };
+        string version = $"Version {status?.AppVersion ?? SettingsController.AppVersion}";
+        SummaryRow.Description = status is null ? version : $"{version} · {Plural.Of(status.ActiveGroupCount, "group")}";
+    }
+
+    private void ShowUpdate()
+    {
+        UpdateCheckResult? check = Controller.LastUpdateCheck;
+        bool isAvailable = check?.UpdateAvailable == true;
+        UpdateRow.Header = isAvailable ? $"Version {check!.LatestVersion} is available" : "New versions";
+        UpdateRow.Description = isAvailable
+            ? "Download the installer from the release page and run it. Your settings stay."
+            : check?.Message ?? DescribeUpdatePolicy(Controller.CurrentSettings.UpdatePolicy);
+        DownloadButton.Visibility = isAvailable ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static string DescribeUpdatePolicy(UpdateCheckPolicy policy) => policy == UpdateCheckPolicy.AutoDaily
+        ? "Tabbed Window asks GitHub once a day while it runs. You can also check now."
+        : "Tabbed Window asks GitHub only when you choose to check.";
+
+    private string GetReportText()
+    {
+        string saved = Controller.LastDiagnosticsZipPath is { } zip ? $"Saved as {Path.GetFileName(zip)}." : string.Empty;
+        string crash = Controller.LastCrashSummary is { } summary ? $"Last crash: {summary}" : "No crashes recorded.";
+        return $"{saved} {crash}".Trim();
+    }
+
+    private Border CreateGroupCard(ActiveGroupSummary group)
+    {
+        Button ungroup = new() { Content = "Ungroup" };
+        AutomationProperties.SetName(ungroup, $"Ungroup {Plural.Of(group.Tabs.Count, "tab")}");
+        ungroup.Click += async (_, _) => await Controller.UngroupGroupAsync(group.GroupId);
+        Grid.SetColumn(ungroup, 1);
+
+        Grid header = new() { ColumnDefinitions = { new() { Width = new GridLength(1, GridUnitType.Star) }, new() { Width = GridLength.Auto } } };
+        header.Children.Add(new TextBlock { Text = Plural.Of(group.Tabs.Count, "tab"), VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(ungroup);
+
+        StackPanel card = new() { Spacing = 8, Children = { header } };
+        foreach (ActiveTabSummary tab in group.Tabs) { card.Children.Add(CreateTabRow(tab)); }
+        return new Border { Style = (Style)Application.Current.Resources["CardStyle"], Child = card };
+    }
+
+    private StackPanel CreateTabRow(ActiveTabSummary tab)
+    {
+        List<string> facts = [tab.ProcessName];
+        if (tab.IsActive) { facts.Add("active"); }
+        if (tab.IsPinned) { facts.Add("pinned"); }
+        if (tab.IsUnresponsive) { facts.Add("not responding"); }
+        if (!string.IsNullOrWhiteSpace(tab.AutoGroupedRuleName)) { facts.Add($"grouped by the rule “{tab.AutoGroupedRuleName}”"); }
+
+        StackPanel row = new()
+        {
+            Children =
+            {
+                new TextBlock { Text = tab.DisplayTitle, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = string.Join(" · ", facts), Style = (Style)Application.Current.Resources["HintTextStyle"] }
+            }
+        };
+        if (tab.AutoGroupedRuleId is { } ruleId)
+        {
+            HyperlinkButton disable = new() { Content = "Turn off this rule", Padding = new Thickness(0, 2, 0, 2) };
+            AutomationProperties.SetName(disable, $"Turn off rule {tab.AutoGroupedRuleName}");
+            disable.Click += async (_, _) => await Controller.DisableRuleAsync(ruleId);
+            row.Children.Add(disable);
+        }
+
+        return row;
+    }
+
+    private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesButton.IsEnabled = false;
+        UpdateRow.Description = "Checking…";
+        await Controller.CheckForUpdatesAsync();
+        CheckUpdatesButton.IsEnabled = true;
+    }
+
+    private async void OnRefreshClick(object sender, RoutedEventArgs e) => await Controller.RefreshAsync();
+    private async void OnExportDiagnosticsClick(object sender, RoutedEventArgs e) => await Controller.ExportDiagnosticsAsync(IncludeTitlesToggle.IsOn);
+    private void OnDownloadClick(object sender, RoutedEventArgs e) => Controller.OpenDownloadPage();
+    private void OnOpenDiagnosticsFolderClick(object sender, RoutedEventArgs e) => Controller.OpenDiagnosticsFolder();
 }

@@ -8,11 +8,10 @@ Phases 0 to 4 are built and tested. There is no git tag and no GitHub Release, s
 
 Known gaps before a release:
 
-- **Updates can be found but not installed.** `UpdateChecker.DownloadAndVerifyAsync` and `StagedUpdateApplier` are not called by the app. Only the rollback code has a test caller.
+- **Updates are installed by hand.** The app opens the download page. `UpdateChecker.DownloadAndVerifyAsync` and `StagedUpdateApplier` are not called by the app. Only the rollback code has a test caller.
 - **A tag does not publish anything.** The workflow stores the packages as workflow artifacts and does not create a GitHub Release.
 - **Packages are unsigned.** Windows SmartScreen will warn users.
 - **Important apps are untested.** Chrome, Firefox, VS Code, Office and a second monitor have not been checked live.
-- **No first-run help.** `Ctrl`+drag is the main action, and nothing in the app introduces it.
 
 ## Phase 4: Name and Logo
 
@@ -27,8 +26,9 @@ Done when: a search for the old name finds only history notes, all tests pass, a
 
 ## Phase 5: Public Beta (0.9.0)
 
-- [ ] Make updates honest: when one is found, open its download page. Correct the README, guide and Settings text.
-- [ ] Add a short first-run screen that teaches `Ctrl`+drag and `Win+Alt+Space`.
+- [x] Make updates honest: when one is found, open its download page. Correct the README, guide and Settings text.
+- [x] Add a short first-run screen that teaches `Ctrl`+drag and `Win+Alt+Space`.
+- [x] Redesign the strip, popups and Settings, with themes, tab styles and customization.
 - [ ] Test Chrome, Firefox, VS Code, Office and two monitors with different scaling.
 - [ ] Install, upgrade and uninstall on a clean Windows 11 computer.
 - [ ] Use the app daily for one week and fix what is annoying.

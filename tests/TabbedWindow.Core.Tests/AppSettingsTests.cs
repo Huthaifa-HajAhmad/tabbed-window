@@ -12,7 +12,7 @@ public sealed class AppSettingsTests
 
         Assert.Equal(AppSettings.CurrentVersion, defaults.Version);
         Assert.Equal(InactiveWindowMode.AlwaysMinimized, defaults.InactiveMode);
-        Assert.Equal(BackdropTier.SystemTransient, defaults.BackdropTier);
+        Assert.Equal(BackdropTier.SolidThemed, defaults.BackdropTier);
         Assert.Equal(0, defaults.StripGapDips);
         Assert.Equal(GroupingModifier.Ctrl, defaults.GroupingModifier);
         Assert.Equal(["explorer.exe", "WindowsTerminal.exe", "Notepad.exe"], defaults.ExcludedProcesses);
@@ -52,7 +52,7 @@ public sealed class AppSettingsTests
 
         Assert.Equal(AppSettings.CurrentVersion, result.Settings.Version);
         Assert.Equal(InactiveWindowMode.AlwaysMinimized, result.Settings.InactiveMode);
-        Assert.Equal(BackdropTier.SystemTransient, result.Settings.BackdropTier);
+        Assert.Equal(BackdropTier.SolidThemed, result.Settings.BackdropTier);
         Assert.Equal(StripGeometry.MaxStripGapDips, result.Settings.StripGapDips);
         Assert.Equal(GroupingModifier.Ctrl, result.Settings.GroupingModifier);
         Assert.Equal(["explorer.exe", "notepad.exe"], result.Settings.ExcludedProcesses);

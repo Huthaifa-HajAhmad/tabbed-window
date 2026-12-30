@@ -8,8 +8,14 @@ namespace TabbedWindow.Bench;
 internal static class Program
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
+        if (args.Contains("--drag-only"))
+        {
+            for (int i = 0; i < 6; i++) { Console.WriteLine(BenchStressProbes.RunDragProbe(i % 2 == 0 ? 60 : 120)); }
+            return 0;
+        }
+
         Console.WriteLine("Running Tabbed Window Phase 0 benchmarks and probes...");
 
         List<ModeBenchResult> modes =

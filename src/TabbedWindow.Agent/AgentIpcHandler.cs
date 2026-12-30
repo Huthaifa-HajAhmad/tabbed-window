@@ -154,9 +154,7 @@ internal sealed class AgentIpcHandler
     private IpcResponse HandleSaveWorkspace(Guid? groupId, string? name)
     {
         if (string.IsNullOrWhiteSpace(name)) { return new IpcResponse(false, "Workspace name is required."); }
-        TabGroup? group = groupId is { } id
-            ? _host.State.FindGroupById(id)
-            : (_host.State.Groups.Count > 0 ? _host.State.Groups[0] : null);
+        TabGroup? group = groupId is { } id ? _host.State.FindGroupById(id) : _host.State.FindLastUsedGroup();
         if (group is null) { return new IpcResponse(false, "No active group to save."); }
         WorkspaceDocument doc = _workspaces.SaveGroupAsWorkspace(name, group);
         return new IpcResponse(true, Workspaces: doc);

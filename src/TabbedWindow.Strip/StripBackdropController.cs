@@ -33,13 +33,15 @@ public sealed unsafe class StripBackdropController
         StripTheme theme,
         BackdropTier requested)
     {
-        int corner = (int)DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_ROUND;
+        // Windows can only round all four corners. The renderer clips its own shape instead,
+        // so the bottom edge can stay square where the strip meets its window.
+        int corner = (int)DWM_WINDOW_CORNER_PREFERENCE.DWMWCP_DONOTROUND;
         PInvoke.DwmSetWindowAttribute((HWND)hwnd, DWMWINDOWATTRIBUTE.DWMWA_WINDOW_CORNER_PREFERENCE, &corner, sizeof(int));
 
         int darkMode = theme.IsLight ? 0 : 1;
         PInvoke.DwmSetWindowAttribute((HWND)hwnd, DWMWINDOWATTRIBUTE.DWMWA_USE_IMMERSIVE_DARK_MODE, &darkMode, sizeof(int));
 
-        uint borderColor = theme.BorderColorRef;
+        uint borderColor = 0xFFFFFFFE; // DWMWA_COLOR_NONE: no system border, because the painter draws the outline.
         PInvoke.DwmSetWindowAttribute((HWND)hwnd, DWMWINDOWATTRIBUTE.DWMWA_BORDER_COLOR, &borderColor, sizeof(uint));
 
         // Always keep DWM system backdrop off and margins zeroed so our Composition layers stay consistent.
@@ -48,11 +50,11 @@ public sealed unsafe class StripBackdropController
         MARGINS zero = default;
         PInvoke.DwmExtendFrameIntoClientArea((HWND)hwnd, &zero);
 
-        if (theme.IsHighContrast || !theme.IsTransparencyEnabled || requested == BackdropTier.SolidThemed)
+        if (!theme.HasGlass || requested == BackdropTier.SolidThemed)
         {
             string note = theme.IsHighContrast ? "High contrast active."
                 : !theme.IsTransparencyEnabled ? "Windows transparency disabled."
-                : "Solid tier requested.";
+                : "Solid tier or a style without its own background requested.";
             return ApplySolidTier(hwnd, compositor, backdropVisual, tintVisual, theme, 0, note);
         }
 

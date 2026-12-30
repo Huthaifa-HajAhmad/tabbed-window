@@ -1,97 +1,73 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Navigation;
 using TabbedWindow.Core;
 
 namespace TabbedWindow.Settings;
 
-public sealed partial class BehaviorPage : Page
+public sealed partial class BehaviorPage : ControllerPage
 {
-    private SettingsController? _controller;
-    private bool _loading;
-
     public BehaviorPage() => InitializeComponent();
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    protected override void ShowState()
     {
-        base.OnNavigatedTo(e);
-        _controller = e.Parameter as SettingsController;
-        if (_controller is null) { return; }
-        _controller.StateChanged += SyncFromController;
-        SyncFromController();
-    }
-
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        base.OnNavigatedFrom(e);
-        if (_controller is not null) { _controller.StateChanged -= SyncFromController; }
-    }
-
-    private void SyncFromController()
-    {
-        if (!DispatcherQueue.HasThreadAccess) { _ = DispatcherQueue.TryEnqueue(SyncFromController); return; }
-        if (_controller is null) { return; }
-        _loading = true;
-        try
-        {
-            AppSettings s = _controller.CurrentSettings;
-            SelectByTag(InactiveModeCombo, s.InactiveMode.ToString());
-            SelectByTag(ModifierCombo, s.GroupingModifier.ToString());
-            HkPalette.Text = s.Hotkeys.CommandPalette;
-            HkGroupWith.Text = s.Hotkeys.GroupWith;
-            HkNextTab.Text = s.Hotkeys.NextTab;
-            HkPrevTab.Text = s.Hotkeys.PreviousTab;
-            HkMoveLeft.Text = s.Hotkeys.MoveTabLeft;
-            HkMoveRight.Text = s.Hotkeys.MoveTabRight;
-            HkOverflow.Text = s.Hotkeys.ShowOverflow;
-            HkDetach.Text = s.Hotkeys.DetachTab;
-            HkUngroup.Text = s.Hotkeys.UngroupGroup;
-            SelectByTag(UpdatePolicyCombo, s.UpdatePolicy.ToString());
-            StartWithWindowsToggle.IsOn = _controller.StartWithWindows;
-            PauseButton.Content = _controller.AgentStatus?.IsPaused == true ? "Resume New Grouping" : "Pause New Grouping";
-        }
-        finally { _loading = false; }
+        AppSettings s = Controller.CurrentSettings;
+        SelectByTag(InactiveModeCombo, s.InactiveMode);
+        SelectByTag(ModifierCombo, s.GroupingModifier);
+        SelectByTag(UpdatePolicyCombo, s.UpdatePolicy);
+        HkPalette.Text = s.Hotkeys.CommandPalette;
+        HkGroupWith.Text = s.Hotkeys.GroupWith;
+        HkNextTab.Text = s.Hotkeys.NextTab;
+        HkPrevTab.Text = s.Hotkeys.PreviousTab;
+        HkMoveLeft.Text = s.Hotkeys.MoveTabLeft;
+        HkMoveRight.Text = s.Hotkeys.MoveTabRight;
+        HkOverflow.Text = s.Hotkeys.ShowOverflow;
+        HkDetach.Text = s.Hotkeys.DetachTab;
+        HkUngroup.Text = s.Hotkeys.UngroupGroup;
+        StartWithWindowsToggle.IsOn = Controller.StartWithWindows;
+        PauseToggle.IsOn = Controller.AgentStatus?.IsPaused == true;
+        // Pausing changes the running app only. It is not a saved setting.
+        PauseToggle.IsEnabled = Controller.IsConnected;
     }
 
     private async void OnBehaviorChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_loading || _controller is null) { return; }
-        InactiveWindowMode mode = Enum.TryParse((InactiveModeCombo.SelectedItem as ComboBoxItem)?.Tag as string, out InactiveWindowMode m) ? m : InactiveWindowMode.AlwaysMinimized;
-        GroupingModifier mod = Enum.TryParse((ModifierCombo.SelectedItem as ComboBoxItem)?.Tag as string, out GroupingModifier g) ? g : GroupingModifier.Ctrl;
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { InactiveMode = mode, GroupingModifier = mod });
+        if (IsLoading) { return; }
+        await Controller.ApplySettingsAsync(Controller.CurrentSettings with
+        {
+            InactiveMode = SelectedTag<InactiveWindowMode>(InactiveModeCombo),
+            GroupingModifier = SelectedTag<GroupingModifier>(ModifierCombo)
+        });
+    }
+
+    private async void OnUpdatePolicyChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (IsLoading) { return; }
+        await Controller.ApplySettingsAsync(Controller.CurrentSettings with { UpdatePolicy = SelectedTag<UpdateCheckPolicy>(UpdatePolicyCombo) });
+    }
+
+    private async void OnPauseToggled(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoading) { await Controller.TogglePauseAsync(); }
+    }
+
+    private async void OnStartWithWindowsToggled(object sender, RoutedEventArgs e)
+    {
+        if (!IsLoading) { await Controller.SetStartupStateAsync(StartWithWindowsToggle.IsOn); }
     }
 
     private async void OnSaveHotkeysClick(object sender, RoutedEventArgs e)
     {
-        if (_controller is null) { return; }
-        HotkeyConfig hk = new(HkNextTab.Text, HkPrevTab.Text, HkMoveLeft.Text, HkMoveRight.Text, HkGroupWith.Text, HkOverflow.Text, HkDetach.Text, HkUngroup.Text, HkPalette.Text);
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { Hotkeys = hk });
+        HotkeyConfig hotkeys = new(
+            NextTab: HkNextTab.Text, PreviousTab: HkPrevTab.Text, MoveTabLeft: HkMoveLeft.Text, MoveTabRight: HkMoveRight.Text,
+            GroupWith: HkGroupWith.Text, ShowOverflow: HkOverflow.Text, DetachTab: HkDetach.Text, UngroupGroup: HkUngroup.Text,
+            CommandPalette: HkPalette.Text);
+        await Controller.ApplySettingsAsync(Controller.CurrentSettings with { Hotkeys = hotkeys });
     }
 
-    private async void OnResetHotkeysClick(object sender, RoutedEventArgs e)
-    {
-        if (_controller is null) { return; }
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { Hotkeys = HotkeyConfig.Default });
-    }
+    private async void OnResetHotkeysClick(object sender, RoutedEventArgs e) =>
+        await Controller.ApplySettingsAsync(Controller.CurrentSettings with { Hotkeys = HotkeyConfig.Default });
 
-    private async void OnTogglePauseClick(object sender, RoutedEventArgs e) { if (_controller is not null) { await _controller.TogglePauseAsync(); } }
-    private async void OnStartWithWindowsToggled(object sender, RoutedEventArgs e) { if (!_loading && _controller is not null) { await _controller.SetStartupStateAsync(StartWithWindowsToggle.IsOn); } }
-    private async void OnUpdatePolicyChanged(object sender, SelectionChangedEventArgs e)
-    {
-        if (_loading || _controller is null) { return; }
-        UpdateCheckPolicy policy = Enum.TryParse((UpdatePolicyCombo.SelectedItem as ComboBoxItem)?.Tag as string, out UpdateCheckPolicy p) ? p : UpdateCheckPolicy.Manual;
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { UpdatePolicy = policy });
-    }
-    private async void OnReloadClick(object sender, RoutedEventArgs e) { if (_controller is not null) { await _controller.ReloadAsync(); } }
-    private async void OnUngroupAllClick(object sender, RoutedEventArgs e) { if (_controller is not null) { await _controller.UngroupAllAsync(); } }
-    private void OnOpenJsonClick(object sender, RoutedEventArgs e) => _controller?.OpenSettingsJson();
-
-    private static void SelectByTag(ComboBox combo, string tag)
-    {
-        foreach (object item in combo.Items)
-        {
-            if (item is ComboBoxItem cbi && cbi.Tag as string == tag) { combo.SelectedItem = cbi; return; }
-        }
-        if (combo.Items.Count > 0) { combo.SelectedIndex = 0; }
-    }
+    private async void OnReloadClick(object sender, RoutedEventArgs e) => await Controller.ReloadAsync();
+    private async void OnUngroupAllClick(object sender, RoutedEventArgs e) => await Controller.UngroupAllAsync();
+    private void OnOpenJsonClick(object sender, RoutedEventArgs e) => Controller.OpenSettingsJson();
 }

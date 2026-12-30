@@ -13,13 +13,12 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
     private const string ClassName = "TabbedWindow.InlinePrompt";
     private const uint WmActivate = 0x0006, WmKeyDown = 0x0100, WmDestroy = 0x0002, WmSetFont = 0x0030;
     private const int WaInactive = 0, VkEscape = 0x1B, VkReturn = 0x0D;
-    private const int WidthDip = 320, PadDip = 10, LabelHDip = 20, EditHDip = 30;
+    private const int WidthDip = 340, PadDip = 14, LabelHDip = 20, EditHDip = 22;
 
     private static readonly Dictionary<nint, InlineTextPromptWindow> s_instances = [];
     private static bool s_classRegistered;
 
-    private readonly StripTheme _theme = new();
-    private readonly nint _darkBrush = SearchablePickerNative.CreateSolidBrush(SearchablePickerNative.DarkBgColorRef);
+    private readonly PopupColors _colors = new();
     private nint _hwnd, _labelHwnd, _editHwnd, _font, _priorFg;
     private uint _cachedDpi;
     private Action<string>? _onCommit;
@@ -27,6 +26,8 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
     private bool _closing, _disposed;
 
     public bool IsOpen => _hwnd != 0 && IsWindowVisible(_hwnd);
+
+    public void ApplyVisualOptions(StripVisualOptions options) => _colors.SetOptions(options);
 
     public void Show(
         PixelRect anchorRect,
@@ -45,8 +46,7 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
         _onCommit = onCommit;
         _priorFg = priorForeground;
         _canRestoreFg = canRestoreForeground;
-        _theme.Refresh();
-        SearchablePickerNative.ApplySystemChrome(_hwnd, _theme.IsLight, _theme.IsHighContrast);
+        _colors.ApplyTo(_hwnd);
 
         int w = DpiScale.DipToPixels(WidthDip, safeDpi);
         int pad = DpiScale.DipToPixels(PadDip, safeDpi);
@@ -114,7 +114,7 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
         Hide(restoreFocus: false);
         if (_hwnd != 0) { s_instances.Remove(_hwnd); _ = DestroyWindow(_hwnd); _hwnd = 0; }
         if (_font != 0) { _ = DeleteObject(_font); _font = 0; }
-        if (_darkBrush != 0) { _ = DeleteObject(_darkBrush); }
+        _colors.Dispose();
     }
 
     private void EnsureCreated(uint dpi)
@@ -123,11 +123,11 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
         {
             EnsureClassRegistered();
             nint inst = GetModuleHandleW(null);
-            _hwnd = CreateWindowExW(0x00000080u, ClassName, "Tabbed Window", 0x82800000u, 0, 0, 320, 80, 0, 0, inst, 0);
+            _hwnd = CreateWindowExW(0x00000080u, ClassName, "Tabbed Window", 0x82000000u, 0, 0, 320, 80, 0, 0, inst, 0);
             if (_hwnd == 0) { throw new InvalidOperationException("Failed to create inline prompt window."); }
             s_instances[_hwnd] = this;
             _labelHwnd = CreateWindowExW(0, "STATIC", string.Empty, 0x50000000u, 10, 10, 300, 20, _hwnd, 0, inst, 0);
-            _editHwnd = CreateWindowExW(0x00000200u, "EDIT", string.Empty, 0x50010080u, 10, 36, 300, 30, _hwnd, 0, inst, 0);
+            _editHwnd = CreateWindowExW(0, "EDIT", string.Empty, 0x50010080u, 10, 36, 300, 30, _hwnd, 0, inst, 0);
         }
 
         if (_cachedDpi != dpi)
@@ -141,6 +141,15 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
             }
             _cachedDpi = dpi;
         }
+    }
+
+    /// <summary>Draws an accent line under the text box, because the box itself has no border.</summary>
+    private void PaintInputLine(nint hdc)
+    {
+        int pad = DpiScale.DipToPixels(PadDip, _cachedDpi);
+        int top = (pad * 2) + DpiScale.DipToPixels(LabelHDip + EditHDip + 2, _cachedDpi);
+        int width = DpiScale.DipToPixels(WidthDip, _cachedDpi);
+        PopupColors.Fill(hdc, pad, top, width - pad, top + Math.Max(1, DpiScale.DipToPixels(2, _cachedDpi)), _colors.Theme.AccentBorder);
     }
 
     private string ReadEditText()
@@ -182,7 +191,11 @@ public sealed unsafe class InlineTextPromptWindow : IDisposable
         try
         {
             if (!s_instances.TryGetValue(hwnd, out InlineTextPromptWindow? self)) { return DefWindowProcW(hwnd, msg, wParam, lParam); }
-            if (SearchablePickerNative.TryHandleDarkModeColor(msg, wParam, hwnd, !self._theme.IsHighContrast && !self._theme.IsLight, self._darkBrush, out nint darkRes)) { return darkRes; }
+            if (self._colors.TryHandleMessage(hwnd, msg, wParam, out nint colorResult))
+            {
+                if (msg == PopupColors.WmEraseBackground) { self.PaintInputLine((nint)wParam); }
+                return colorResult;
+            }
             if (msg == WmActivate && (int)(wParam & 0xFFFF) == WaInactive && !self._closing) { self.Hide(restoreFocus: false); return 0; }
             if (msg == WmDestroy) { s_instances.Remove(hwnd); return 0; }
             return DefWindowProcW(hwnd, msg, wParam, lParam);

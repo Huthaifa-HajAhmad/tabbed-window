@@ -60,16 +60,17 @@ internal static unsafe class StripWindowInterop
         }
     }
 
-    public static void SetZOrderAbove(nint stripHwnd, nint anchorHwnd)
+    /// <summary>Returns false when there is no visible app window to place the strip above.</summary>
+    public static bool SetZOrderAbove(nint stripHwnd, nint anchorHwnd)
     {
         if (anchorHwnd == 0 || !PInvoke.IsWindow((HWND)anchorHwnd) || PInvoke.IsIconic((HWND)anchorHwnd))
         {
-            return;
+            return false;
         }
 
         HWND prev = PInvoke.GetWindow((HWND)anchorHwnd, GET_WINDOW_CMD.GW_HWNDPREV);
         // Already sitting immediately above the anchor; avoid promoting above unrelated foreground windows.
-        if (!prev.IsNull && (nint)prev.Value == stripHwnd) { return; }
+        if (!prev.IsNull && (nint)prev.Value == stripHwnd) { return true; }
 
         HWND insertAfter = HWND.Null; // HWND_TOP
         if (!prev.IsNull)
@@ -89,6 +90,7 @@ internal static unsafe class StripWindowInterop
             | SET_WINDOW_POS_FLAGS.SWP_NOMOVE
             | SET_WINDOW_POS_FLAGS.SWP_NOSIZE
             | SET_WINDOW_POS_FLAGS.SWP_NOOWNERZORDER);
+        return true;
     }
 
     public static PixelRect ToScreenRect(nint hwnd, PixelRect clientRect)

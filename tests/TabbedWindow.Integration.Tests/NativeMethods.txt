@@ -18,3 +18,4 @@ PostMessage
 GetWindowLong
 WINDOW_LONG_PTR_INDEX
 WINDOW_EX_STYLE
+IUIAutomationTogglePattern

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json.Serialization;
 
 namespace TabbedWindow.Core;
 
@@ -41,7 +42,13 @@ public sealed record UpdateCheckResult(
     string? InstallerUrl,
     string? InstallerSha256,
     string? ReleaseNotesUrl,
-    string? Message);
+    string? Message)
+{
+    /// <summary>The page where a person can download the new version.</summary>
+    [JsonIgnore]
+    public string DownloadPageUrl =>
+        UpdateManifestValidator.IsReleasePageUrl(ReleaseNotesUrl) ? ReleaseNotesUrl! : UpdateManifestValidator.LatestReleasePageUrl;
+}
 
 /// <summary>
 /// Parses and compares Semantic Versions (MAJOR.MINOR.PATCH[-prerelease]) without external packages.
@@ -136,6 +143,7 @@ public static class UpdateManifestValidator
     public const int CurrentSchemaVersion = 1;
     public const string DefaultManifestUrl =
         "https://github.com/Huthaifa-HajAhmad/tabbed-window/releases/latest/download/update-manifest.json";
+    public const string LatestReleasePageUrl = "https://github.com/Huthaifa-HajAhmad/tabbed-window/releases/latest";
     public const string DefaultGitHubReleasePathPrefix = "/Huthaifa-HajAhmad/tabbed-window/releases/";
 
     private static readonly string[] DefaultAllowedHosts =
@@ -187,6 +195,10 @@ public static class UpdateManifestValidator
 
         return new UpdateManifestValidationResult(true, cmp > 0, null, manifest);
     }
+
+    /// <summary>True only for release pages of this project. The other allowed hosts serve files, not pages.</summary>
+    public static bool IsReleasePageUrl(string? rawUrl) =>
+        IsAllowedHttpsUrl(rawUrl) && string.Equals(new Uri(rawUrl!.Trim()).Host, "github.com", StringComparison.OrdinalIgnoreCase);
 
     public static bool IsAllowedHttpsUrl(string? rawUrl, IReadOnlyCollection<string>? allowedHosts = null)
     {

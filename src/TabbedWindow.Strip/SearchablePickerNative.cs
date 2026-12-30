@@ -4,53 +4,18 @@ using TabbedWindow.Core;
 namespace TabbedWindow.Strip;
 
 /// <summary>
-/// Win32 structs, dark-mode/High-Contrast helpers, and P/Invokes extracted from
-/// <see cref="SearchablePickerWindow"/> and <see cref="InlineTextPromptWindow"/>.
+/// Win32 structs and functions shared by <see cref="SearchablePickerWindow"/>,
+/// <see cref="InlineTextPromptWindow"/> and their painters.
 /// </summary>
 internal static unsafe class SearchablePickerNative
 {
-    public const uint DwmwaUseImmersiveDarkMode = 20;
-    public const int ColorWindow = 5;
-    public const uint WmEraseBkgnd = 0x0014;
-    public const uint WmCtlColorEdit = 0x0133;
-    public const uint WmCtlColorListBox = 0x0134;
-    public const uint WmCtlColorStatic = 0x0138;
-    public const uint DarkBgColorRef = 0x00242020u;   // RGB(32, 32, 36)
-    public const uint DarkTextColorRef = 0x00F6F4F4u; // RGB(244, 244, 246)
-
-    public static bool TryHandleDarkModeColor(uint msg, nuint wParam, nint hwnd, bool useDarkMode, nint darkBrush, out nint result)
-    {
-        result = 0;
-        if (!useDarkMode || darkBrush == 0) { return false; }
-        if (msg == WmEraseBkgnd && GetClientRect(hwnd, out NativeRect rc))
-        {
-            _ = FillRect((nint)wParam, &rc, darkBrush);
-            result = 1;
-            return true;
-        }
-        if (msg is WmCtlColorStatic or WmCtlColorEdit or WmCtlColorListBox)
-        {
-            _ = SetTextColor((nint)wParam, DarkTextColorRef);
-            _ = SetBkColor((nint)wParam, DarkBgColorRef);
-            result = darkBrush;
-            return true;
-        }
-
-        return false;
-    }
-
     [StructLayout(LayoutKind.Sequential)] public struct NativeRect { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct MonitorInfo { public uint Size; public NativeRect Monitor, Work; public uint Flags; }
     [StructLayout(LayoutKind.Sequential)] public struct WndClassExW { public uint Size, Style; public delegate* unmanaged[Stdcall]<nint, uint, nuint, nint, nint> WndProc; public int ClsExtra, WndExtra; public nint Instance, Icon, Cursor, Background; public char* MenuName, ClassName; public nint SmallIcon; }
-
-    public static void ApplySystemChrome(nint hwnd, bool isLight, bool isHighContrast)
-    {
-        if (hwnd == 0) { return; }
-        int dark = !isHighContrast && !isLight ? 1 : 0;
-        _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, &dark, sizeof(int));
-        int round = 2; // DWMWCP_ROUND
-        _ = DwmSetWindowAttribute(hwnd, 33, &round, sizeof(int));
-    }
+    [StructLayout(LayoutKind.Sequential)] public struct NativePoint { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] public struct MeasureItem { public uint ControlType, ControlId, ItemId, ItemWidth, ItemHeight; public nuint ItemData; }
+    [StructLayout(LayoutKind.Sequential)] public struct DrawItem { public uint ControlType, ControlId, ItemId, Action, State; public nint Hwnd, Hdc; public NativeRect Rect; public nuint ItemData; }
+    [StructLayout(LayoutKind.Sequential)] public struct BitmapHeader { public uint Size; public int Width, Height; public ushort Planes, BitCount; public uint Compression, SizeImage; public int XPelsPerMeter, YPelsPerMeter; public uint ColorsUsed, ColorsImportant; }
 
     public static PixelRect GetAnchorWorkArea(PixelRect anchorRect)
     {
@@ -91,5 +56,20 @@ internal static unsafe class SearchablePickerNative
     [DllImport("gdi32.dll", ExactSpelling = true)] public static extern uint SetBkColor(nint hdc, uint colorRef);
     [DllImport("user32.dll", ExactSpelling = true)] public static extern bool GetClientRect(nint hwnd, out NativeRect rect);
     [DllImport("user32.dll", ExactSpelling = true)] public static extern int FillRect(nint hdc, NativeRect* rect, nint brush);
+    [DllImport("user32.dll", ExactSpelling = true)] public static extern int GetSystemMetricsForDpi(int index, uint dpi);
     [DllImport("dwmapi.dll", ExactSpelling = true)] public static extern int DwmSetWindowAttribute(nint hwnd, uint attr, void* val, uint size);
+    [DllImport("user32.dll", ExactSpelling = true)] public static extern bool InvalidateRect(nint hwnd, NativeRect* rect, bool erase);
+    [DllImport("user32.dll", ExactSpelling = true)] public static extern nint LoadCursorW(nint instance, nint cursorId);
+    [DllImport("user32.dll", ExactSpelling = true)] public static extern bool GetCursorPos(out NativePoint point);
+    [DllImport("user32.dll", ExactSpelling = true)] public static extern nint SetWindowLongPtrW(nint hwnd, int index, nint value);
+    [DllImport("user32.dll", ExactSpelling = true)] public static extern nint CallWindowProcW(nint previous, nint hwnd, uint msg, nuint wParam, nint lParam);
+    [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern int DrawTextW(nint hdc, string text, int count, NativeRect* rect, uint format);
+    [DllImport("gdi32.dll", ExactSpelling = true)] public static extern int SetBkMode(nint hdc, int mode);
+    [DllImport("gdi32.dll", ExactSpelling = true)] public static extern nint SelectObject(nint hdc, nint obj);
+    [DllImport("gdi32.dll", ExactSpelling = true)] public static extern nint GetStockObject(int index);
+    [DllImport("gdi32.dll", ExactSpelling = true)] public static extern bool RoundRect(nint hdc, int left, int top, int right, int bottom, int width, int height);
+    [DllImport("gdi32.dll", ExactSpelling = true)] public static extern nint CreateCompatibleDC(nint hdc);
+    [DllImport("gdi32.dll", ExactSpelling = true)] public static extern bool DeleteDC(nint hdc);
+    [DllImport("gdi32.dll", ExactSpelling = true)] public static extern nint CreateDIBSection(nint hdc, BitmapHeader* info, uint usage, void** bits, nint section, uint offset);
+    [DllImport("gdi32.dll", ExactSpelling = true)] public static extern bool GdiAlphaBlend(nint dest, int x, int y, int w, int h, nint src, int sx, int sy, int sw, int sh, uint blend);
 }

@@ -19,9 +19,14 @@ internal sealed unsafe class StripTheme
     public bool IsHighContrast { get; private set; }
     public bool IsTransparencyEnabled { get; private set; } = true;
     public bool AreAnimationsEnabled { get; private set; } = true;
-    public TabStripStyle TabStyle { get; private set; } = TabStripStyle.Pill;
-    public int TintOpacityPercent { get; private set; } = 75;
-    public string? CustomAccentHex { get; private set; }
+    public StripVisualOptions Options { get; private set; } = StripVisualOptions.Default;
+    public StripPalette Palette { get; private set; } = StripPalette.Create(new TabLook(), null, isLight: true, windowsAccent: null);
+    /// <summary>The theme colors adjusted for the tab style. Popups use <see cref="Palette"/> instead.</summary>
+    public StripPalette StripColors { get; private set; } = StripPalette.Create(new TabLook(), null, isLight: true, windowsAccent: null);
+    /// <summary>Real title bar color of the active window, once it is known. Only the Blended style uses it.</summary>
+    public RgbColor? TitleBarColor { get; set; }
+    public TabStripStyle TabStyle => Options.TabStyle;
+    public TabLook Look => Options.Look;
 
     private Color _hcWindow = Color.FromArgb(255, 0, 0, 0);
     private Color _hcWindowText = Color.FromArgb(255, 255, 255, 255);
@@ -31,17 +36,16 @@ internal sealed unsafe class StripTheme
 
     public StripTheme() => Refresh();
 
-    public void SetVisualCustomization(TabStripStyle style, int tintOpacityPercent, string? accentColorHex)
+    public void Apply(StripVisualOptions options)
     {
-        TabStyle = style;
-        TintOpacityPercent = Math.Clamp(tintOpacityPercent, 0, 100);
-        CustomAccentHex = TabColorValidator.TryNormalizeHex(accentColorHex, out string? norm) ? norm : null;
+        Options = options;
+        Refresh();
     }
 
     public byte GetTintAlpha(BackdropTier tier)
     {
-        if (tier == BackdropTier.SolidThemed || IsHighContrast || !IsTransparencyEnabled) { return 255; }
-        double t = TintOpacityPercent / 100.0;
+        if (tier == BackdropTier.SolidThemed || !HasGlass) { return 255; }
+        double t = Options.TintOpacityPercent / 100.0;
         int min = tier == BackdropTier.BlurredWallpaper ? 95 : 70;
         int max = tier == BackdropTier.BlurredWallpaper ? 245 : 240;
         return (byte)Math.Clamp((int)Math.Round(min + ((max - min) * t)), 0, 255);
@@ -68,7 +72,7 @@ internal sealed unsafe class StripTheme
         using RegistryKey? personalize = Registry.CurrentUser.OpenSubKey(
             @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         // Windows defaults to light mode when AppsUseLightTheme has never been written.
-        IsLight = personalize?.GetValue("AppsUseLightTheme") is not int light || light != 0;
+        IsLight = Look.IsLight(personalize?.GetValue("AppsUseLightTheme") is not int light || light != 0);
         IsTransparencyEnabled = personalize?.GetValue("EnableTransparency") is not int trans || trans != 0;
 
         HIGHCONTRASTW hc = new() { cbSize = (uint)sizeof(HIGHCONTRASTW) };
@@ -89,57 +93,63 @@ internal sealed unsafe class StripTheme
             _hcHighlightText = ReadSysColor(SYS_COLOR_INDEX.COLOR_HIGHLIGHTTEXT);
             _hcGrayText = ReadSysColor(SYS_COLOR_INDEX.COLOR_GRAYTEXT);
         }
+
+        Palette = StripPalette.Create(Look, Options.AccentColorHex, IsLight, ReadWindowsAccent());
+        StripColors = Palette.ForStyle(TabStyle, TitleBarColor ?? StripPalette.GetDefaultTitleBar(IsLight));
     }
 
+    public bool HasGlass => TabStyle.HasOwnBackground() && !IsHighContrast && IsTransparencyEnabled;
+
     public Color TintColor(byte alpha) =>
-        IsHighContrast
-            ? _hcWindow
-            : (IsLight ? Color.FromArgb(alpha, 243, 243, 243) : Color.FromArgb(alpha, 32, 32, 32));
+        TabStyle == TabStripStyle.Floating ? Color.FromArgb(0, 0, 0, 0)
+        : IsHighContrast ? _hcWindow
+        : ToColor(StripColors.Strip, alpha);
 
-    public Color ActivePillFill =>
-        IsHighContrast
-            ? _hcHighlight
-            : (IsLight ? Color.FromArgb(230, 255, 255, 255) : Color.FromArgb(225, 58, 58, 64));
+    /// <summary>Background of an inactive tab in the Floating style, where no strip lies behind it.</summary>
+    public D2D1_COLOR_F FloatingTabColorF => ToD2D(IsHighContrast ? _hcWindow : ToColor(StripColors.Strip));
 
+    public Color ActivePillFill => IsHighContrast ? _hcHighlight : ToColor(StripColors.ActiveTab);
+
+    // The other styles have no outline. On a connected tab it would even separate the tab from the window below.
     public Color ActivePillStroke =>
-        IsHighContrast
-            ? _hcHighlightText
-            : (IsLight ? Color.FromArgb(24, 0, 0, 0) : Color.FromArgb(24, 255, 255, 255));
+        IsHighContrast ? _hcHighlightText
+        : TabStyle == TabStripStyle.Outlined ? AccentBorder
+        : TabStyle is TabStripStyle.Pill or TabStripStyle.Compact or TabStripStyle.Floating ? ToColor(StripColors.Border)
+        : Color.FromArgb(0, 0, 0, 0);
 
-    public Color HoverPillFill =>
-        IsHighContrast
-            ? _hcHighlight
-            : (IsLight ? Color.FromArgb(16, 0, 0, 0) : Color.FromArgb(18, 255, 255, 255));
+    public Color HoverPillFill => IsHighContrast ? _hcHighlight : ToColor(StripColors.ActiveTab, 140);
 
-    public Color AccentBorder =>
-        IsHighContrast
-            ? _hcHighlight
-            : TabColorValidator.TryParseRgb(CustomAccentHex, out byte r, out byte g, out byte b)
-                ? Color.FromArgb(255, r, g, b)
-                : Color.FromArgb(255, 124, 58, 237);
+    public Color AccentBorder => IsHighContrast ? _hcHighlight : ToColor(StripColors.Accent);
 
-    public D2D1_COLOR_F DividerColorF =>
-        IsHighContrast ? ToD2D(_hcGrayText)
-        : IsLight ? new() { r = 0f, g = 0f, b = 0f, a = 0.16f }
-        : new() { r = 1f, g = 1f, b = 1f, a = 0.18f };
+    public Color PanelColor => IsHighContrast ? _hcWindow : ToColor(Palette.ActiveTab);
+    public Color PanelText => IsHighContrast ? _hcWindowText : ToColor(Palette.ActiveText);
+    public Color PanelHintText => IsHighContrast ? _hcWindowText : ToColor(Palette.InactiveText);
+    public Color PanelDivider => IsHighContrast ? _hcWindowText : ToColor(Palette.Border);
+    public Color SelectionFill => IsHighContrast ? _hcHighlight : ToColor(Palette.Selection);
+    public Color SelectionText => IsHighContrast ? _hcHighlightText : ToColor(Palette.ActiveText);
 
-    public Color UnderlinedActiveFill =>
-        IsHighContrast ? _hcHighlight
-        : IsLight ? Color.FromArgb(110, 255, 255, 255)
-        : Color.FromArgb(90, 255, 255, 255);
+    public D2D1_COLOR_F DividerColorF => IsHighContrast ? ToD2D(_hcGrayText) : ToD2D(ToColor(StripColors.InactiveText, 90));
+
+    /// <summary>
+    /// Windows 11 draws this same half-transparent grey line around every window (measured on screen).
+    /// The strip uses it too, so its sides continue the sides of the window on any desktop color.
+    /// </summary>
+    private static readonly Color s_windowLine = Color.FromArgb(102, 0x75, 0x75, 0x75);
+
+    public Color OutlineColor =>
+        IsHighContrast ? _hcWindowText
+        : TabStyle == TabStripStyle.Floating ? ToColor(StripColors.Border)
+        : s_windowLine;
+
+    public D2D1_COLOR_F OutlineColorF => ToD2D(OutlineColor);
+
+    public Color UnderlinedActiveFill => IsHighContrast ? _hcHighlight : ToColor(StripColors.ActiveTab, 150);
 
     public D2D1_COLOR_F AccentColorF => ToD2D(AccentBorder);
 
-    public D2D1_COLOR_F ActiveText =>
-        IsHighContrast ? ToD2D(_hcHighlightText)
-        : IsLight ? new() { r = 0.08f, g = 0.08f, b = 0.1f, a = 1f }
-        : new() { r = 0.97f, g = 0.97f, b = 0.99f, a = 1f };
+    public D2D1_COLOR_F ActiveText => IsHighContrast ? ToD2D(_hcHighlightText) : ToD2D(ToColor(StripColors.ActiveText));
 
-    // Darker light-theme grey (~0.27) and brighter dark-theme grey (~0.85) keep >= 4.5:1 contrast over glass.
-    public D2D1_COLOR_F MutedText =>
-        IsHighContrast ? ToD2D(_hcWindowText)
-        : IsLight ? new() { r = 0.27f, g = 0.27f, b = 0.30f, a = 1f }
-        : new() { r = 0.85f, g = 0.85f, b = 0.88f, a = 1f };
+    public D2D1_COLOR_F MutedText => IsHighContrast ? ToD2D(_hcWindowText) : ToD2D(ToColor(StripColors.InactiveText));
 
     public D2D1_COLOR_F SubtleText =>
         IsHighContrast ? ToD2D(_hcGrayText) : MutedText;
@@ -153,15 +163,25 @@ internal sealed unsafe class StripTheme
         IsHighContrast ? ToD2D(_hcWindowText) : new() { r = 1f, g = 1f, b = 1f, a = 1f };
 
     public D2D1_COLOR_F CloseHoverFill =>
-        IsHighContrast ? ToD2D(_hcHighlight)
-        : IsLight ? new() { r = 0f, g = 0f, b = 0f, a = 0.08f }
-        : new() { r = 1f, g = 1f, b = 1f, a = 0.11f };
+        ToD2D(IsHighContrast ? _hcHighlight : ToColor(StripColors.ActiveText, 25));
 
     public static D2D1_COLOR_F WarningDot => new() { r = 0.95f, g = 0.62f, b = 0.08f, a = 1f };
 
-    public uint BorderColorRef => IsHighContrast
-        ? (uint)((_hcWindowText.B << 16) | (_hcWindowText.G << 8) | _hcWindowText.R)
-        : (IsLight ? 0x00D0D0D0u : 0x004A4A4Au);
+    public uint BorderColorRef => ToColorRef(IsHighContrast ? _hcWindowText : ToColor(StripColors.Border));
+
+    /// <summary>Converts to COLORREF, the 0x00BBGGRR format that classic Win32 drawing uses.</summary>
+    public static uint ToColorRef(Color c) => (uint)((c.B << 16) | (c.G << 8) | c.R);
+
+    private static RgbColor? ReadWindowsAccent()
+    {
+        using RegistryKey? dwm = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
+        // Windows stores this value as 0xAABBGGRR.
+        return dwm?.GetValue("AccentColor") is int abgr
+            ? new RgbColor((byte)abgr, (byte)(abgr >> 8), (byte)(abgr >> 16))
+            : null;
+    }
+
+    private static Color ToColor(RgbColor c, byte alpha = 255) => Color.FromArgb(alpha, c.R, c.G, c.B);
 
     private static Color ReadSysColor(SYS_COLOR_INDEX index)
     {
@@ -169,6 +189,6 @@ internal sealed unsafe class StripTheme
         return Color.FromArgb(255, (byte)(colorRef & 0xFF), (byte)((colorRef >> 8) & 0xFF), (byte)((colorRef >> 16) & 0xFF));
     }
 
-    private static D2D1_COLOR_F ToD2D(Color c) =>
+    public static D2D1_COLOR_F ToD2D(Color c) =>
         new() { r = c.R / 255f, g = c.G / 255f, b = c.B / 255f, a = c.A / 255f };
 }

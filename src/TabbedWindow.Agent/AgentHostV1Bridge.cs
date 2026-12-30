@@ -97,7 +97,7 @@ internal static class AgentHostV1Bridge
         return null;
     }
 
-    public static bool TryLaunchSettings(string? pipeName, string settingsPath, string workspacesPath, string? page = null)
+    public static bool TryLaunchSettings(string? pipeName, string settingsPath, string? workspacesPath, string? page = null)
     {
         string? exe = LocateSettingsExecutable();
         if (exe is null) { return false; }

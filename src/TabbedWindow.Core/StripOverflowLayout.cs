@@ -40,7 +40,8 @@ public static class StripOverflowLayout
         int scrollOffset,
         int widthPx,
         uint dpi,
-        float pinnedWidthDip = PinnedTabWidthDip)
+        float pinnedWidthDip = PinnedTabWidthDip,
+        float tabMaxWidthDip = TabMaxWidthDip)
     {
         if (tabCount <= 0) { return new OverflowLayoutResult(0, 0, 0, 0f, false); }
 
@@ -89,11 +90,11 @@ public static class StripOverflowLayout
             }
 
             int start = Math.Clamp(activeIndex >= clampedPinned ? activeIndex : clampedPinned, clampedPinned, clampedPinned + unpinnedCount - 1);
-            float tabW = Math.Clamp(unpinnedBudget, minW, TabMaxWidthDip * scale);
+            float tabW = Math.Clamp(unpinnedBudget, minW, tabMaxWidthDip * scale);
             return new OverflowLayoutResult(start, 1, (clampedPinned - fitPins) + (unpinnedCount - 1), tabW, true, fitPins, pinW);
         }
 
-        return ComputeUnpinnedSection(clampedPinned, unpinnedCount, activeIndex, scrollOffset, remaining, scale, gap, pinW, overflowReserve);
+        return ComputeUnpinnedSection(clampedPinned, unpinnedCount, activeIndex, scrollOffset, remaining, scale, gap, pinW, overflowReserve, tabMaxWidthDip * scale);
     }
 
     private static OverflowLayoutResult ComputeUnpinnedSection(
@@ -105,10 +106,10 @@ public static class StripOverflowLayout
         float scale,
         float gap,
         float pinW,
-        float overflowReserve)
+        float overflowReserve,
+        float maxW)
     {
         float minW = TabMinWidthDip * scale;
-        float maxW = TabMaxWidthDip * scale;
         float requiredNoOverflow = (unpinnedCount * minW) + (Math.Max(0, unpinnedCount - 1) * gap);
         if (requiredNoOverflow <= availableForUnpinned + 0.01f)
         {

@@ -17,4 +17,10 @@
     <ProjectReference Include="..\..\src\TabbedWindow.Agent\TabbedWindow.Agent.csproj" />
     <ProjectReference Include="..\TabbedWindow.FixtureApp\TabbedWindow.FixtureApp.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
+  <!-- The Settings app is a WinUI program and cannot be referenced here. Its controller needs no WinUI, so the tests compile it directly. -->
+  <ItemGroup>
+    <Compile Include="..\..\src\TabbedWindow.Settings\SettingsController.cs" Link="Settings\SettingsController.cs" />
+    <Compile Include="..\..\src\TabbedWindow.Settings\EditQueue.cs" Link="Settings\EditQueue.cs" />
+    <Compile Include="..\..\src\TabbedWindow.Settings\SettingsLaunchOptions.cs" Link="Settings\SettingsLaunchOptions.cs" />
+  </ItemGroup>
 </Project>

@@ -2,15 +2,23 @@ using TabbedWindow.Core;
 
 namespace TabbedWindow.Strip;
 
+/// <summary>
+/// The part of <see cref="AppSettings"/> that changes how the strip and its popups look.
+/// </summary>
 public sealed record StripVisualOptions(
     BackdropTier BackdropTier,
     TabStripStyle TabStyle,
     int TintOpacityPercent,
     string? AccentColorHex,
-    bool HoverPreviewsEnabled)
+    bool HoverPreviewsEnabled,
+    int StripGapDips,
+    TabLook Look)
 {
-    public static StripVisualOptions Default { get; } = new(
-        BackdropTier.SystemTransient, TabStripStyle.Pill, 75, null, true);
+    public static StripVisualOptions Default { get; } = From(AppSettings.Default);
+
+    public static StripVisualOptions From(AppSettings settings) => new(
+        settings.BackdropTier, settings.TabStyle, settings.TintOpacityPercent, settings.AccentColorHex,
+        settings.HoverPreviewsEnabled, settings.StripGapDips, settings.Look ?? new TabLook());
 }
 
 public enum TabContextAction
@@ -66,6 +74,8 @@ public interface ITabStrip : IDisposable
     void SetVisible(bool visible);
     void SetBackdropTier(BackdropTier tier);
     void ApplyVisualOptions(StripVisualOptions options);
+    /// <summary>Tells the strip the title bar color of its active window, which the Blended style continues. Null means not known yet.</summary>
+    void SetTitleBarColor(RgbColor? color);
     void SetDropInsertIndex(int? index);
     void ShowNotice(string message, int durationMs = 2000);
     void SetIconBitmap(string iconKey, IconBitmapData? bitmap);

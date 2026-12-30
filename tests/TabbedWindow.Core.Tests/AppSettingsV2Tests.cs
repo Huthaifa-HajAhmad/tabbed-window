@@ -12,7 +12,7 @@ public sealed class AppSettingsV2Tests
 
         Assert.Equal(2, AppSettings.CurrentVersion);
         Assert.Equal(2, defaults.Version);
-        Assert.Equal(TabStripStyle.Pill, defaults.TabStyle);
+        Assert.Equal(TabStripStyle.Connected, defaults.TabStyle);
         Assert.Equal(75, defaults.TintOpacityPercent);
         Assert.Null(defaults.AccentColorHex);
         Assert.True(defaults.HoverPreviewsEnabled);
@@ -41,7 +41,7 @@ public sealed class AppSettingsV2Tests
         Assert.Equal(2, result.Settings.Version);
         Assert.Empty(result.Warnings);
         Assert.Equal(4, result.Settings.StripGapDips);
-        Assert.Equal(TabStripStyle.Pill, result.Settings.TabStyle);
+        Assert.Equal(TabStripStyle.Connected, result.Settings.TabStyle);
         Assert.Equal(75, result.Settings.TintOpacityPercent);
         Assert.True(result.Settings.HoverPreviewsEnabled);
         Assert.False(result.Settings.AutoGroupingEnabled);
@@ -75,7 +75,7 @@ public sealed class AppSettingsV2Tests
         SettingsValidationResult result = AppSettingsValidator.Validate(raw);
 
         Assert.Equal(2, result.Settings.Version);
-        Assert.Equal(TabStripStyle.Pill, result.Settings.TabStyle);
+        Assert.Equal(TabStripStyle.Connected, result.Settings.TabStyle);
         Assert.Equal(100, result.Settings.TintOpacityPercent);
         Assert.Null(result.Settings.AccentColorHex);
         Assert.Equal("Win+Alt+Space", result.Settings.Hotkeys.CommandPalette);

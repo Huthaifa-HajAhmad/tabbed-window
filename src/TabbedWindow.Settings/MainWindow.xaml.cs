@@ -1,11 +1,16 @@
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using TabbedWindow.Core;
+using WinRT.Interop;
 
 namespace TabbedWindow.Settings;
 
 public sealed partial class MainWindow : Window
 {
+    private const int StartWidth = 1000, StartHeight = 760, SmallestWidth = 640, SmallestHeight = 480;
     private readonly SettingsController _controller;
+    private bool _isClosing;
 
     public MainWindow(SettingsController controller, string initialPage)
     {
@@ -13,92 +18,97 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         // WinUI does not use the program file's own icon for the title bar and taskbar.
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "icon.ico"));
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(940, 680));
-        _controller.StateChanged += UpdateBanner;
-        Closed += (_, _) => _controller.StateChanged -= UpdateBanner;
+        SetSizes();
+        _controller.StateChanged += ShowState;
+        Closed += (_, _) => _controller.StateChanged -= ShowState;
+        AppWindow.Closing += OnClosing;
 
+        // This loads the settings file before the first page opens, so the page never starts from default values.
+        _ = _controller.RefreshAsync();
+        ApplyColorMode();
         SelectPage(initialPage);
-        _ = LoadInitialAsync();
     }
 
-    private async Task LoadInitialAsync()
+    public void SelectPage(string pageTag) =>
+        NavView.SelectedItem = NavView.MenuItems.Concat(NavView.FooterMenuItems).OfType<NavigationViewItem>()
+            .FirstOrDefault(item => (string)item.Tag == pageTag) ?? NavView.MenuItems[0];
+
+    // The program ends with its window. The window disappears at once, but it closes only after the last edit is saved.
+    private async void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        await _controller.RefreshAsync();
-        UpdateBanner();
+        args.Cancel = true;
+        if (_isClosing) { return; }
+        _isClosing = true;
+        AppWindow.Hide();
+        (ContentFrame.Content as ControllerPage)?.SavePendingEdits();
+        await _controller.FinishSavingAsync();
+        Close();
     }
 
-    private void UpdateBanner()
+    private void SetSizes()
     {
-        if (!DispatcherQueue.HasThreadAccess)
+        // AppWindow counts real pixels, so the sizes must grow with the Windows display scaling.
+        double scale = NativeWindow.GetScale(WindowNative.GetWindowHandle(this));
+        AppWindow.Resize(new((int)(StartWidth * scale), (int)(StartHeight * scale)));
+        if (AppWindow.Presenter is OverlappedPresenter presenter)
         {
-            _ = DispatcherQueue.TryEnqueue(UpdateBanner);
-            return;
+            presenter.PreferredMinimumWidth = (int)(SmallestWidth * scale);
+            presenter.PreferredMinimumHeight = (int)(SmallestHeight * scale);
         }
+    }
 
-        if (!string.IsNullOrWhiteSpace(_controller.LastError))
+    private void ShowState()
+    {
+        if (!DispatcherQueue.HasThreadAccess) { _ = DispatcherQueue.TryEnqueue(ShowState); return; }
+        ApplyColorMode();
+        ShowBanner();
+    }
+
+    private void ApplyColorMode()
+    {
+        (Root.RequestedTheme, AppWindow.TitleBar.PreferredTheme) = _controller.CurrentSettings.Look?.Mode switch
         {
-            StatusBanner.Severity = InfoBarSeverity.Error;
-            StatusBanner.Title = "Action failed";
-            StatusBanner.Message = _controller.LastError;
-            return;
-        }
+            ColorMode.Light => (ElementTheme.Light, TitleBarTheme.Light),
+            ColorMode.Dark => (ElementTheme.Dark, TitleBarTheme.Dark),
+            _ => (ElementTheme.Default, TitleBarTheme.UseDefaultAppMode)
+        };
+    }
 
+    // The banner appears only when there is something to know. A normal connection needs no message.
+    private void ShowBanner()
+    {
+        (InfoBarSeverity severity, string title, string message) = GetBanner();
+        StatusBanner.Severity = severity;
+        StatusBanner.Title = title;
+        StatusBanner.Message = message;
+        StatusBanner.IsOpen = title.Length > 0;
+    }
+
+    private (InfoBarSeverity Severity, string Title, string Message) GetBanner()
+    {
+        if (!string.IsNullOrWhiteSpace(_controller.LastError)) { return (InfoBarSeverity.Error, "That did not work", _controller.LastError); }
         if (!_controller.IsConnected)
         {
-            StatusBanner.Severity = InfoBarSeverity.Warning;
-            StatusBanner.Title = "Offline mode";
-            StatusBanner.Message = "Changes save atomically to settings.json and apply next time Tabbed Window runs.";
-            return;
+            return (InfoBarSeverity.Informational, "Tabbed Window is not running", "Your changes are saved and used the next time it starts.");
         }
 
-        if (_controller.Warnings.Count > 0)
-        {
-            StatusBanner.Severity = InfoBarSeverity.Warning;
-            StatusBanner.Title = "Connected with warnings";
-            StatusBanner.Message = string.Join(" · ", _controller.Warnings.Take(2));
-            return;
-        }
-
-        int groups = _controller.AgentStatus?.ActiveGroupCount ?? 0;
-        bool paused = _controller.AgentStatus?.IsPaused ?? false;
-        StatusBanner.Severity = InfoBarSeverity.Success;
-        StatusBanner.Title = paused ? "Connected — Paused" : "Connected to Tabbed Window";
-        StatusBanner.Message = $"{groups} {(groups == 1 ? "group" : "groups")} active · Live updates enabled.";
+        return _controller.Warnings.Count > 0
+            ? (InfoBarSeverity.Warning, "Please check", string.Join(" ", _controller.Warnings.Take(2)))
+            : (InfoBarSeverity.Success, string.Empty, string.Empty);
     }
 
     private void OnNavSelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        if (args.SelectedItemContainer?.Tag is string tag)
+        if (args.SelectedItemContainer?.Tag is not string tag) { return; }
+        Type page = tag switch
         {
-            NavigateToTag(tag);
-        }
-    }
-
-    private void SelectPage(string pageTag)
-    {
-        string normalized = pageTag.Trim().ToLowerInvariant();
-        foreach (object item in NavView.MenuItems)
-        {
-            if (item is NavigationViewItem nav && nav.Tag is string t && t == normalized)
-            {
-                NavView.SelectedItem = nav;
-                return;
-            }
-        }
-
-        NavView.SelectedItem = NavView.MenuItems[0];
-    }
-
-    private void NavigateToTag(string tag)
-    {
-        Type pageType = tag switch
-        {
+            "welcome" => typeof(WelcomePage),
             "behavior" => typeof(BehaviorPage),
             "rules" => typeof(RulesPage),
             "workspaces" => typeof(WorkspacesPage),
             "status" => typeof(StatusPage),
             _ => typeof(AppearancePage)
         };
-        _ = ContentFrame.Navigate(pageType, _controller);
+        _ = ContentFrame.Navigate(page, _controller);
     }
 }

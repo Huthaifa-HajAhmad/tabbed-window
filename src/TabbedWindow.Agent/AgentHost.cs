@@ -25,6 +25,8 @@ public sealed class AgentHost : IDisposable
     private readonly DragGroupingCoordinator _dragGrouping;
     private readonly AutoGroupingCoordinator _autoGrouping;
     private readonly AgentCommandExecutor _executor;
+    private readonly DemoLayoutCoordinator _demoLayout;
+    private readonly TitleBarColorCoordinator _titleBars = new();
     private readonly uint _ownPid = (uint)Environment.ProcessId;
     private readonly Dictionary<Guid, ITabStrip> _strips = [];
     private readonly Dictionary<nint, WindowIdentity> _identities = [];
@@ -33,11 +35,9 @@ public sealed class AgentHost : IDisposable
     private StripVisualOptions _visualOptions;
     private IReadOnlyList<string> _excludedProcesses;
     private GroupingModifier _groupingModifier;
-    private bool _isPaused;
-    private (nint NarrowHwnd, nint WideHwnd, PixelRect NarrowBounds, PixelRect WideBounds)? _pendingDemoReset;
+    private bool _isPaused, _disposed;
     private long _lastReconcileTickMs = Environment.TickCount64;
     private readonly bool _initialized;
-    private bool _disposed;
 
     public AppState State => _state;
     public BackdropTier CurrentBackdropTier => _visualOptions.BackdropTier;
@@ -48,7 +48,7 @@ public sealed class AgentHost : IDisposable
     public event Action<Guid, PixelRect>? OverflowRequested;
     public event Action<Guid, WindowIdentity>? RenameTabRequested;
     public event Action<Guid>? AutoGroupRuleDisableRequested;
-    public event Action? StateChanged;
+    public event Action? StateChanged, IconLoaded;
 
     public AgentHost(
         InactiveWindowMode mode,
@@ -87,6 +87,9 @@ public sealed class AgentHost : IDisposable
                 (gid, rect) => OverflowRequested?.Invoke(gid, rect),
                 (win, gid) => _dragGrouping.RecordTearOffCooldown(win, gid),
                 HandleTabContextAction);
+            _demoLayout = new DemoLayoutCoordinator(() => _state, Dispatch, (narrow, wide, narrowBounds, wideBounds) =>
+                AgentHostHelpers.ApplyDemoBounds(_windows, _coordinator, _executor, _state, narrow, wide, narrowBounds, wideBounds, Dispatch));
+            ApplyVisualOptions();
             _monitor = new WinEventMonitor(OnWinEvent);
             _monitor.SetAutoGroupingHookEnabled(autoGroupingEnabled);
             _initialized = true;
@@ -108,18 +111,27 @@ public sealed class AgentHost : IDisposable
     public void SetPaused(bool paused) { _isPaused = paused; if (paused) { _dragGrouping.HidePreview(); _hoverPreview.Hide(); } StateChanged?.Invoke(); }
     public bool IsGroupEligible(nint hwnd) => WindowEligibilityInspector.EvaluateEligibility(hwnd, _ownPid, _excludedProcesses).IsEligible;
     public bool IsOnCurrentDesktop(nint hwnd) => _lifecycle.IsOnCurrentDesktop(hwnd);
-    public List<GroupableWindowInfo> GetGroupableCandidates(nint excludeHwnd) => WindowDropScanner.EnumerateGroupableWindows(excludeHwnd, _ownPid, _excludedProcesses, _lifecycle.IsOnCurrentDesktop);
-    public void SetBackdropTier(BackdropTier tier) { _visualOptions = _visualOptions with { BackdropTier = tier }; foreach (ITabStrip strip in _strips.Values) { strip.ApplyVisualOptions(_visualOptions); } }
+    public IconBitmapData? GetIcon(nint hwnd) => _icons.GetOrRequest(hwnd, out _);
+
+    /// <summary>Lists windows that can join this window. Windows that already share its group are left out.</summary>
+    public List<GroupableWindowInfo> GetGroupableCandidates(nint hwnd)
+    {
+        TabGroup? ownGroup = WindowInspector.TryGetIdentity(hwnd) is { } id ? _state.FindGroupByWindow(id) : null;
+        List<GroupableWindowInfo> windows = WindowDropScanner.EnumerateGroupableWindows(hwnd, _ownPid, _excludedProcesses, _lifecycle.IsOnCurrentDesktop);
+        return [.. windows.Where(w => ownGroup?.FindMember(w.Identity) is null)];
+    }
+
+    public void SetBackdropTier(BackdropTier tier) { _visualOptions = _visualOptions with { BackdropTier = tier }; ApplyVisualOptions(); }
 
     public void ApplySettings(AppSettings settings)
     {
         _excludedProcesses = settings.ExcludedProcesses;
         _groupingModifier = settings.GroupingModifier;
-        _visualOptions = new StripVisualOptions(settings.BackdropTier, settings.TabStyle, settings.TintOpacityPercent, settings.AccentColorHex, settings.HoverPreviewsEnabled);
+        _visualOptions = StripVisualOptions.From(settings);
         _autoGrouping.UpdateConfig(settings.AutoGroupingEnabled, settings.AutoGroupingRules);
         _monitor.SetAutoGroupingHookEnabled(settings.AutoGroupingEnabled);
         if (!settings.HoverPreviewsEnabled) { _hoverPreview.Hide(); }
-        foreach (ITabStrip strip in _strips.Values) { strip.ApplyVisualOptions(_visualOptions); }
+        ApplyVisualOptions();
         SetInactiveMode(settings.InactiveMode);
         Dispatch(new StripGapChanged(settings.StripGapDips));
         Dispatch(new StripHeightChanged(StripGeometry.GetStripHeightDips(settings.TabStyle)));
@@ -145,27 +157,18 @@ public sealed class AgentHost : IDisposable
         if (disableRule && ruleId is { } rid) { AutoGroupRuleDisableRequested?.Invoke(rid); }
     }
 
-    public void ResetDemoLayout(nint narrowActiveHwnd, nint wideInactiveHwnd, PixelRect narrowBounds, PixelRect wideBounds, InactiveWindowMode? newMode = null)
-    {
-        if (newMode is { } mode && mode != _state.InactiveMode) { Dispatch(new InactiveModeChanged(mode)); }
-        TabGroup? group = _state.Groups.Count > 0 ? _state.Groups[0] : null;
-        if (group is null) { return; }
-        TabMember? narrow = group.Members.FirstOrDefault(m => m.Identity.Hwnd == narrowActiveHwnd);
-        TabMember? wide = group.Members.FirstOrDefault(m => m.Identity.Hwnd == wideInactiveHwnd);
-        if (narrow is null || wide is null) { return; }
-        if (group.ActiveWindow.Hwnd != narrowActiveHwnd) { _pendingDemoReset = (narrowActiveHwnd, wideInactiveHwnd, narrowBounds, wideBounds); Dispatch(new SwitchTabRequested(group.Id, narrow.Identity)); return; }
-        _pendingDemoReset = null;
-        AgentHostHelpers.ApplyDemoBounds(_windows, _coordinator, _executor, _state, narrow.Identity, wide.Identity, narrowBounds, wideBounds, Dispatch);
-    }
+    public void ResetDemoLayout(nint narrowActiveHwnd, nint wideInactiveHwnd, PixelRect narrowBounds, PixelRect wideBounds, InactiveWindowMode? newMode = null) =>
+        _demoLayout.Reset(narrowActiveHwnd, wideInactiveHwnd, narrowBounds, wideBounds, newMode);
 
     public void Tick()
     {
         _monitor.FlushPendingLocations();
         _coordinator.Tick();
         if (_dragGrouping.HasActiveDrag) { _dragGrouping.Poll(); }
-        _ = _icons.DrainCompleted(_executor.OnIconReady);
+        if (_icons.DrainCompleted(_executor.OnIconReady)) { IconLoaded?.Invoke(); }
         _executor.ClearExpiredNotices();
         _lifecycle.TickPendingAndHung();
+        _titleBars.Tick(_state, _strips, _visualOptions.TabStyle);
         AgentHostV1Bridge.UpdateHoverPreview(_hoverPreview, _visualOptions.HoverPreviewsEnabled, _dragGrouping.HasActiveDrag, _state, _strips);
         long now = Environment.TickCount64;
         if (now - _lastReconcileTickMs >= ReconcileIntervalMs) { _lastReconcileTickMs = now; ReconcileGroups(); _lifecycle.SyncVirtualDesktops(); }
@@ -205,7 +208,7 @@ public sealed class AgentHost : IDisposable
 
     private void Dispatch(WindowEvent evt)
     {
-        if (evt is TabActivationFailed f && _state.Groups.Count > 0 && f.GroupId == _state.Groups[0].Id) { _pendingDemoReset = null; }
+        if (evt is TabActivationFailed failed) { _demoLayout.OnActivationFailed(failed.GroupId); }
         ReduceResult result = GroupReducer.Reduce(_state, evt);
         _state = result.State;
         for (int i = 0; i < result.Commands.Count; i++) { _executor.Execute(result.Commands[i]); }
@@ -233,7 +236,7 @@ public sealed class AgentHost : IDisposable
     {
         switch (kind)
         {
-            case ObservedWinEventKind.ForegroundChanged: _coordinator.OnForegroundObserved(id); Dispatch(new WindowActivated(id)); ApplyPendingDemoResetIfReady(); _executor.RepairAllZOrders(); break;
+            case ObservedWinEventKind.ForegroundChanged: _coordinator.OnForegroundObserved(id); Dispatch(new WindowActivated(id)); _demoLayout.OnActiveTabChanged(); _executor.RepairAllZOrders(); break;
             case ObservedWinEventKind.MoveSizeStart: _hoverPreview.Hide(); _dragGrouping.BeginDrag(hwnd, id); Dispatch(new DragStarted(id)); break;
             case ObservedWinEventKind.MoveSizeEnd: HandleMoveSizeEnd(hwnd, id); break;
             case ObservedWinEventKind.MinimizeStart: if (!_lifecycle.ConsumeIfAgentMinimize(hwnd)) { Dispatch(new GroupMinimized(id)); } break;
@@ -268,12 +271,11 @@ public sealed class AgentHost : IDisposable
         Dispatch(new WindowDestroyed(id));
     }
 
-    private void ApplyPendingDemoResetIfReady()
+    private void ApplyVisualOptions()
     {
-        if (_pendingDemoReset is not { } p || _state.Groups.Count == 0 || _state.Groups[0].ActiveWindow.Hwnd != p.NarrowHwnd) { return; }
-        TabGroup group = _state.Groups[0]; TabMember? narrow = group.Members.FirstOrDefault(m => m.Identity.Hwnd == p.NarrowHwnd); TabMember? wide = group.Members.FirstOrDefault(m => m.Identity.Hwnd == p.WideHwnd);
-        _pendingDemoReset = null;
-        if (narrow is not null && wide is not null) { AgentHostHelpers.ApplyDemoBounds(_windows, _coordinator, _executor, _state, narrow.Identity, wide.Identity, p.NarrowBounds, p.WideBounds, Dispatch); }
+        _dropPreview.ApplyVisualOptions(_visualOptions);
+        _hoverPreview.ApplyVisualOptions(_visualOptions);
+        foreach (ITabStrip strip in _strips.Values) { strip.ApplyVisualOptions(_visualOptions); }
     }
 
     private void ReconcileGroups()

@@ -109,9 +109,10 @@ public sealed class Phase3CompatibilityTests
         Process? settingsProc = null;
         try
         {
-            settingsProc = Process.Start(new ProcessStartInfo(settingsExe, $"--pipe-name \"wt-no-pipe-{Guid.NewGuid():N}\" --settings-path \"{Path.Combine(dir, "s.json")}\" --workspaces-path \"{Path.Combine(dir, "w.json")}\" --smoke-test-exit-ms 1500") { UseShellExecute = false });
+            settingsProc = Process.Start(new ProcessStartInfo(settingsExe, $"--pipe-name \"wt-no-pipe-{Guid.NewGuid():N}\" --settings-path \"{Path.Combine(dir, "s.json")}\" --workspaces-path \"{Path.Combine(dir, "w.json")}\" --smoke-test-exit-ms 5000") { UseShellExecute = false });
             nint winUiHwnd = WaitForMainWindow(settingsProc, 8000);
             Assert.True(winUiHwnd != 0, "Expected live WinUI 3 Settings HWND.");
+            Thread.Sleep(1500); // A window that is still starting brings itself to the front, which would switch tabs.
 
             RunOnSta(() =>
             {

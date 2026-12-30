@@ -1,0 +1,27 @@
+<UserControl
+    x:Class="TabbedWindow.Settings.StripPreview"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    AutomationProperties.Name="Preview of the tab strip">
+  <Border Height="132" CornerRadius="8">
+    <Border.Background>
+      <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="#5B8DEF" Offset="0" />
+        <GradientStop Color="#7E6BD9" Offset="0.55" />
+        <GradientStop Color="#D9829B" Offset="1" />
+      </LinearGradientBrush>
+    </Border.Background>
+    <StackPanel Padding="28,18,28,0">
+      <Border x:Name="StripBorder" BorderThickness="1,1,1,0">
+        <Grid x:Name="TabsGrid" ColumnSpacing="2" />
+      </Border>
+      <Border x:Name="WindowBody" Height="96" Padding="20,16">
+        <StackPanel Spacing="9">
+          <Rectangle x:Name="TextLine1" Width="230" Height="8" RadiusX="4" RadiusY="4" HorizontalAlignment="Left" />
+          <Rectangle x:Name="TextLine2" Width="330" Height="8" RadiusX="4" RadiusY="4" HorizontalAlignment="Left" />
+          <Rectangle x:Name="TextLine3" Width="280" Height="8" RadiusX="4" RadiusY="4" HorizontalAlignment="Left" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Border>
+</UserControl>

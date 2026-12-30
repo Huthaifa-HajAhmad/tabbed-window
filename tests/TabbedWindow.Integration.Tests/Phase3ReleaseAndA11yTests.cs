@@ -250,7 +250,11 @@ public sealed class Phase3ReleaseAndA11yTests
     }
 
     [Theory]
+    [InlineData("welcome")]
+    [InlineData("appearance")]
     [InlineData("behavior")]
+    [InlineData("rules")]
+    [InlineData("workspaces")]
     [InlineData("status")]
     public void WinUi3SettingsPages_OpenAndExitCleanly(string page)
     {

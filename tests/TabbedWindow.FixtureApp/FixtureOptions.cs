@@ -14,6 +14,7 @@ internal sealed record FixtureOptions(
     bool Translucent,
     byte Alpha,
     uint? BackgroundColorRef,
+    uint? TitleBarColorRef,
     bool VetoClose,
     int HangMs,
     string? ReadyFilePath)
@@ -25,7 +26,7 @@ internal sealed record FixtureOptions(
         int x = 220, y = 200, width = 760, height = 500, minWidth = 200, minHeight = 140, hangMs = 0;
         bool translucent = false, vetoClose = false;
         byte alpha = 170;
-        uint? bgColor = null;
+        uint? bgColor = null, titleBarColor = null;
         string? readyFile = null;
 
         for (int i = 0; i < args.Length; i++)
@@ -42,12 +43,13 @@ internal sealed record FixtureOptions(
             else if (arg == "--translucent") { translucent = true; }
             else if (arg == "--alpha" && i + 1 < args.Length) { alpha = (byte)Math.Clamp(ParseInt(args[++i], alpha), 60, 255); }
             else if (arg == "--bg-hex" && i + 1 < args.Length) { bgColor = ParseRgbHexToColorRef(args[++i]); }
+            else if (arg == "--title-bar-hex" && i + 1 < args.Length) { titleBarColor = ParseRgbHexToColorRef(args[++i]); }
             else if (arg == "--veto-close") { vetoClose = true; }
             else if (arg == "--hang-ms" && i + 1 < args.Length) { hangMs = ParseInt(args[++i], hangMs); }
             else if (arg == "--ready-file" && i + 1 < args.Length) { readyFile = args[++i]; }
         }
 
-        return new FixtureOptions(title, subtitle, x, y, width, height, minWidth, minHeight, translucent, alpha, bgColor, vetoClose, hangMs, readyFile);
+        return new FixtureOptions(title, subtitle, x, y, width, height, minWidth, minHeight, translucent, alpha, bgColor, titleBarColor, vetoClose, hangMs, readyFile);
     }
 
     private static int ParseInt(string value, int fallback) =>

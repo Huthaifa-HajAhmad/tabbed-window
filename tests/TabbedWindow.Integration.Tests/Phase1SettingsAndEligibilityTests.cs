@@ -31,7 +31,7 @@ public sealed class Phase1SettingsAndEligibilityTests
             SettingsLoadResult fallback = store.LoadOrDefault();
             Assert.True(fallback.UsedFallbackForMalformedFile);
             Assert.Equal(InactiveWindowMode.AlwaysMinimized, fallback.Settings.InactiveMode);
-            Assert.Equal(BackdropTier.SystemTransient, fallback.Settings.BackdropTier);
+            Assert.Equal(AppSettings.Default.BackdropTier, fallback.Settings.BackdropTier);
             Assert.Equal(broken, File.ReadAllText(path));
 
             File.WriteAllText(path, """{ "version": 1, "groupingModifier": "Shift", "stripGapDips": 4, "excludedProcesses": ["Shift", "notepad.exe"] }""");

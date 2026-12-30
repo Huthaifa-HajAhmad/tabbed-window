@@ -27,6 +27,9 @@ internal sealed class IntPtrJsonConverter : JsonConverter<nint>
         typeof(JsonStringEnumConverter<BackdropTier>),
         typeof(JsonStringEnumConverter<GroupingModifier>),
         typeof(JsonStringEnumConverter<TabStripStyle>),
+        typeof(JsonStringEnumConverter<ColorTheme>),
+        typeof(JsonStringEnumConverter<ColorMode>),
+        typeof(JsonStringEnumConverter<CloseButtonVisibility>),
         typeof(JsonStringEnumConverter<GroupDisplayMode>),
         typeof(JsonStringEnumConverter<WorkspaceRestoreEntryStatus>),
         typeof(JsonStringEnumConverter<UpdateCheckPolicy>)

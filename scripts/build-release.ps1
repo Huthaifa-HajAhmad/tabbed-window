@@ -55,7 +55,8 @@ function Invoke-SmokeTest {
     $agentProc = $null
     $settingsProc = $null
     try {
-        $agentVer = (& $agentExe --version).Trim()
+        # PowerShell waits for a windowed program only when its output goes into a pipe.
+        $agentVer = (& $agentExe --version | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($agentVer)) {
             throw "Staged Agent --version check failed."
         }

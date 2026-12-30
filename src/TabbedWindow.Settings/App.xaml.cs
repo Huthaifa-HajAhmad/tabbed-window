@@ -11,6 +11,7 @@ public partial class App : Application, IDisposable
 
     public SettingsLaunchOptions LaunchOptions { get; }
     public SettingsController Controller { get; }
+    public static MainWindow? CurrentWindow => (Current as App)?._window;
 
     public App()
     {
@@ -27,6 +28,7 @@ public partial class App : Application, IDisposable
             _instanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out bool createdNew);
             if (!createdNew)
             {
+                NativeWindow.BringOtherSettingsWindowToFront();
                 Exit();
                 return;
             }

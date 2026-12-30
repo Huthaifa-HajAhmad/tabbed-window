@@ -23,7 +23,13 @@ public sealed class Phase1UxAndFundamentalsTests
     [DllImport("user32.dll", ExactSpelling = true)] private static extern bool PeekMessageW(out NativeMsg lpMsg, nint hWnd, uint min, uint max, uint removeMsg);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern bool TranslateMessage(ref NativeMsg lpMsg);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern nint DispatchMessageW(ref NativeMsg lpMsg);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern bool SetWindowPos(nint hwnd, nint after, int x, int y, int cx, int cy, uint flags);
+    [DllImport("user32.dll", ExactSpelling = true)] private static extern nint WindowFromPoint(long point);
+
+    private static string DescribeWindowAt(int x, int y)
+    {
+        nint hwnd = WindowFromPoint(((long)y << 32) | (uint)x);
+        return $"0x{hwnd:X} \"{WindowInspector.GetWindowTitle(hwnd)}\"";
+    }
 
     [Fact]
     public void DropScanner_FindsTargetBeneathDraggedWindow_AndRecognizesExistingStrip()
@@ -36,15 +42,15 @@ public sealed class Phase1UxAndFundamentalsTests
             using ComApartmentScope com = new();
             using DispatcherQueueHost dispatcher = new();
             using DropPreviewWindow preview = new(dispatcher);
-            _ = SetWindowPos(target.Hwnd, 0, 0, 0, 0, 0, 0x0013u); // HWND_TOP | SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE
-            _ = SetWindowPos(dragged.Hwnd, 0, 0, 0, 0, 0, 0x0013u);
+            TestProcessPaths.RaiseAboveOtherApps(target.Hwnd);
+            TestProcessPaths.RaiseAboveOtherApps(dragged.Hwnd);
 
             PixelRect targetRect = WindowInspector.TryGetExtendedFrameBounds(target.Hwnd)!.Value;
             DropTargetCandidate? found = WindowDropScanner.FindDropTarget(
                 targetRect.Left + 120, targetRect.Top + 10, dragged.Hwnd, preview.Hwnd,
                 new Dictionary<nint, Guid>(), (uint)Environment.ProcessId, ProcessExclusionMatcher.DefaultExcludedProcesses, 0);
 
-            Assert.NotNull(found);
+            Assert.True(found is not null, $"No target found. Topmost window there: {DescribeWindowAt(targetRect.Left + 120, targetRect.Top + 10)}");
             Assert.Equal(target.Hwnd, found.Value.Hwnd);
             Assert.False(found.Value.IsRefused);
 
@@ -53,7 +59,7 @@ public sealed class Phase1UxAndFundamentalsTests
             using NativeStripWindow strip = new(dispatcher, stripBounds, 96, BackdropTier.SolidThemed);
             strip.SetZOrderAbove(target.Hwnd);
             strip.SetVisible(true);
-            _ = SetWindowPos(dragged.Hwnd, 0, 0, 0, 0, 0, 0x0013u);
+            TestProcessPaths.RaiseAboveOtherApps(dragged.Hwnd);
             Dictionary<nint, Guid> strips = new() { [strip.Hwnd] = groupId };
             DropTargetCandidate? stripHit = WindowDropScanner.FindDropTarget(
                 stripBounds.Left + 80, stripBounds.Top + 18, dragged.Hwnd, preview.Hwnd,

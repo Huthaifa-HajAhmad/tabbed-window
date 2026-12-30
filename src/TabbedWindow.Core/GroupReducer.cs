@@ -44,7 +44,21 @@ public static class GroupReducer
             _ => state
         };
 
-        return new ReduceResult(next, commands);
+        return new ReduceResult(RememberUsedGroup(next, evt), commands);
+    }
+
+    private static AppState RememberUsedGroup(AppState state, WindowEvent evt)
+    {
+        WindowIdentity? used = evt switch
+        {
+            GroupWindowsRequested e => e.Target.Identity,
+            SwitchTabRequested e => e.Target,
+            WindowActivated e => e.Window,
+            _ => null
+        };
+        return used is { } window && state.FindGroupByWindow(window) is { } group && group.Id != state.LastUsedGroupId
+            ? state with { LastUsedGroupId = group.Id }
+            : state;
     }
 
     private static AppState HandleSwitchRequested(

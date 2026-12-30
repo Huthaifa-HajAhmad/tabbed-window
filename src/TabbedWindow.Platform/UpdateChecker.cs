@@ -53,6 +53,11 @@ public sealed class UpdateChecker : IDisposable
         {
             try
             {
+                if (resp.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return new UpdateCheckResult(false, false, currentVersion, null, null, null, null, "No published version was found, so there is nothing to update to yet.");
+                }
+
                 if (!resp.IsSuccessStatusCode)
                 {
                     return new UpdateCheckResult(false, false, currentVersion, null, null, null, null, $"Update server returned HTTP {(int)resp.StatusCode}.");

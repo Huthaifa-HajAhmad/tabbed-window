@@ -1,68 +1,93 @@
-<Page
+<local:ControllerPage
     x:Class="TabbedWindow.Settings.BehaviorPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:TabbedWindow.Settings">
+  <local:ControllerPage.Resources>
+    <Style x:Key="ShortcutBoxStyle" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxStyle}">
+      <Setter Property="Width" Value="220" />
+      <Setter Property="IsSpellCheckEnabled" Value="False" />
+    </Style>
+  </local:ControllerPage.Resources>
   <ScrollViewer>
-    <StackPanel Spacing="18" MaxWidth="700">
-      <TextBlock Text="Behavior &amp; Hotkeys" Style="{ThemeResource TitleTextBlockStyle}" />
-      <ComboBox x:Name="InactiveModeCombo" Header="Inactive Tab Strategy" Width="340" SelectionChanged="OnBehaviorChanged">
-        <ComboBoxItem Content="Mode C — Always Minimized (Locked Default)" Tag="AlwaysMinimized" />
-        <ComboBoxItem Content="Mode A — Stacked Behind Active" Tag="Stacked" />
-        <ComboBoxItem Content="Mode B — Stacked (Minimize on Drag)" Tag="StackedMinimizeOnDrag" />
-      </ComboBox>
+    <StackPanel Style="{StaticResource PageStackStyle}">
+      <TextBlock Text="Behavior" Style="{StaticResource PageTitleStyle}" />
 
-      <StackPanel Spacing="4">
-        <ComboBox x:Name="ModifierCombo" Header="Drag-to-Group Modifier Key" Width="340" SelectionChanged="OnBehaviorChanged">
-          <ComboBoxItem Content="Ctrl (Default)" Tag="Ctrl" />
+      <TextBlock Text="Grouping" Style="{StaticResource SectionTextStyle}" />
+      <local:SettingRow Header="Key to hold while dragging" Description="Hold it while you drag a window onto the top edge of another one. Shift is not offered, because PowerToys FancyZones uses it.">
+        <ComboBox x:Name="ModifierCombo" Width="220" SelectionChanged="OnBehaviorChanged">
+          <ComboBoxItem Content="Ctrl" Tag="Ctrl" />
           <ComboBoxItem Content="Alt" Tag="Alt" />
           <ComboBoxItem Content="Ctrl+Alt" Tag="CtrlAlt" />
-          <ComboBoxItem Content="None" Tag="None" />
+          <ComboBoxItem Content="No key" Tag="None" />
         </ComboBox>
-        <TextBlock Text="Shift is reserved so Tabbed Window never conflicts with PowerToys FancyZones." FontSize="12" Opacity="0.7" />
+      </local:SettingRow>
+      <local:SettingRow Header="Windows of the other tabs" Description="Minimized windows never show behind the active one.">
+        <ComboBox x:Name="InactiveModeCombo" Width="220" SelectionChanged="OnBehaviorChanged">
+          <ComboBoxItem Content="Minimized" Tag="AlwaysMinimized" />
+          <ComboBoxItem Content="Behind the active window" Tag="Stacked" />
+          <ComboBoxItem Content="Behind, minimized on drag" Tag="StackedMinimizeOnDrag" />
+        </ComboBox>
+      </local:SettingRow>
+      <local:SettingRow x:Name="PauseRow" Header="Pause grouping" Description="Dragging and rules create no new groups. Groups you already have keep working.">
+        <ToggleSwitch x:Name="PauseToggle" MinWidth="0" Toggled="OnPauseToggled" />
+      </local:SettingRow>
+
+      <TextBlock Text="Start and updates" Style="{StaticResource SectionTextStyle}" />
+      <local:SettingRow Header="Start with Windows" Description="Tabbed Window runs quietly next to the clock.">
+        <ToggleSwitch x:Name="StartWithWindowsToggle" MinWidth="0" Toggled="OnStartWithWindowsToggled" />
+      </local:SettingRow>
+      <local:SettingRow Header="Look for updates" Description="Tabbed Window only tells you about a new version. You decide when to download it.">
+        <ComboBox x:Name="UpdatePolicyCombo" Width="220" SelectionChanged="OnUpdatePolicyChanged">
+          <ComboBoxItem Content="Only when I ask" Tag="Manual" />
+          <ComboBoxItem Content="Every day" Tag="AutoDaily" />
+          <ComboBoxItem Content="Never" Tag="Disabled" />
+        </ComboBox>
+      </local:SettingRow>
+
+      <TextBlock Text="Keyboard shortcuts" Style="{StaticResource SectionTextStyle}" />
+      <local:SettingRow Header="Search tabs and commands">
+        <TextBox x:Name="HkPalette" Style="{StaticResource ShortcutBoxStyle}" />
+      </local:SettingRow>
+      <local:SettingRow Header="Group with another window">
+        <TextBox x:Name="HkGroupWith" Style="{StaticResource ShortcutBoxStyle}" />
+      </local:SettingRow>
+      <local:SettingRow Header="Next tab">
+        <TextBox x:Name="HkNextTab" Style="{StaticResource ShortcutBoxStyle}" />
+      </local:SettingRow>
+      <local:SettingRow Header="Previous tab">
+        <TextBox x:Name="HkPrevTab" Style="{StaticResource ShortcutBoxStyle}" />
+      </local:SettingRow>
+      <local:SettingRow Header="Move tab left">
+        <TextBox x:Name="HkMoveLeft" Style="{StaticResource ShortcutBoxStyle}" />
+      </local:SettingRow>
+      <local:SettingRow Header="Move tab right">
+        <TextBox x:Name="HkMoveRight" Style="{StaticResource ShortcutBoxStyle}" />
+      </local:SettingRow>
+      <local:SettingRow Header="List all tabs of the group">
+        <TextBox x:Name="HkOverflow" Style="{StaticResource ShortcutBoxStyle}" />
+      </local:SettingRow>
+      <local:SettingRow Header="Take the tab out of the group">
+        <TextBox x:Name="HkDetach" Style="{StaticResource ShortcutBoxStyle}" />
+      </local:SettingRow>
+      <local:SettingRow Header="Ungroup all tabs of the group">
+        <TextBox x:Name="HkUngroup" PlaceholderText="No shortcut" Style="{StaticResource ShortcutBoxStyle}" />
+      </local:SettingRow>
+      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+        <Button Content="Save shortcuts" Style="{ThemeResource AccentButtonStyle}" Click="OnSaveHotkeysClick" />
+        <Button Content="Reset shortcuts" Click="OnResetHotkeysClick" />
       </StackPanel>
 
-      <TextBlock Text="Global Hotkeys (Win+Alt family)" Style="{ThemeResource SubtitleTextBlockStyle}" Margin="0,8,0,0" />
-      <Grid ColumnSpacing="12" RowSpacing="10">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="*" />
-          <ColumnDefinition Width="*" />
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-        <TextBox x:Name="HkPalette" Grid.Row="0" Grid.Column="0" Header="Command Palette" />
-        <TextBox x:Name="HkGroupWith" Grid.Row="0" Grid.Column="1" Header="Group With…" />
-        <TextBox x:Name="HkNextTab" Grid.Row="1" Grid.Column="0" Header="Next Tab" />
-        <TextBox x:Name="HkPrevTab" Grid.Row="1" Grid.Column="1" Header="Previous Tab" />
-        <TextBox x:Name="HkMoveLeft" Grid.Row="2" Grid.Column="0" Header="Move Tab Left" />
-        <TextBox x:Name="HkMoveRight" Grid.Row="2" Grid.Column="1" Header="Move Tab Right" />
-        <TextBox x:Name="HkOverflow" Grid.Row="3" Grid.Column="0" Header="Show Overflow Picker" />
-        <TextBox x:Name="HkDetach" Grid.Row="3" Grid.Column="1" Header="Detach Active Tab" />
-        <TextBox x:Name="HkUngroup" Grid.Row="4" Grid.Column="0" Header="Ungroup Group (optional)" PlaceholderText="Disabled" />
-      </Grid>
-
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button Content="Save Hotkeys" Style="{ThemeResource AccentButtonStyle}" Click="OnSaveHotkeysClick" />
-        <Button Content="Reset Hotkeys to Defaults" Click="OnResetHotkeysClick" />
-      </StackPanel>
-
-      <TextBlock Text="Quick Controls" Style="{ThemeResource SubtitleTextBlockStyle}" Margin="0,8,0,0" />
-      <ToggleSwitch x:Name="StartWithWindowsToggle" Header="Start with Windows (per-user HKCU Run key)" OffContent="Off (Default)" OnContent="On — launch automatically at sign-in" Toggled="OnStartWithWindowsToggled" AutomationProperties.Name="Start with Windows" />
-      <ComboBox x:Name="UpdatePolicyCombo" Header="Update Check Policy" Width="340" SelectionChanged="OnUpdatePolicyChanged" AutomationProperties.Name="Update Check Policy">
-        <ComboBoxItem Content="Manual only (Default)" Tag="Manual" />
-        <ComboBoxItem Content="Check daily (confirm before install)" Tag="AutoDaily" />
-        <ComboBoxItem Content="Disabled" Tag="Disabled" />
-      </ComboBox>
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <Button x:Name="PauseButton" Content="Pause New Grouping" Click="OnTogglePauseClick" />
-        <Button Content="Reload Settings" Click="OnReloadClick" />
-        <Button Content="Ungroup All" Click="OnUngroupAllClick" />
-        <Button Content="Open settings.json" Click="OnOpenJsonClick" />
-      </StackPanel>
+      <TextBlock Text="Advanced" Style="{StaticResource SectionTextStyle}" />
+      <local:SettingRow Header="Ungroup everything" Description="Every window becomes separate again. No window closes.">
+        <Button Content="Ungroup all" Click="OnUngroupAllClick" />
+      </local:SettingRow>
+      <local:SettingRow Header="Settings file" Description="Edit the file in a text editor, then load it again.">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Content="Open file" Click="OnOpenJsonClick" />
+          <Button Content="Load again" Click="OnReloadClick" />
+        </StackPanel>
+      </local:SettingRow>
     </StackPanel>
   </ScrollViewer>
-</Page>
+</local:ControllerPage>

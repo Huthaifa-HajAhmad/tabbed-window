@@ -61,11 +61,11 @@ internal sealed class StripPillVisuals : IDisposable
         Windows.UI.Color fill = _style == TabStripStyle.Underlined ? theme.UnderlinedActiveFill : theme.ActivePillFill;
         ReplaceColorBrush(ref _hoverFill, theme.HoverPillFill, brush => _hoverShape.FillBrush = brush);
         ReplaceColorBrush(ref _activeFill, fill, brush => _activeShape.FillBrush = brush);
-        ReplaceColorBrush(ref _activeStroke, _style == TabStripStyle.Underlined ? Windows.UI.Color.FromArgb(0, 0, 0, 0) : theme.ActivePillStroke, brush => _activeShape.StrokeBrush = brush);
+        ReplaceColorBrush(ref _activeStroke, theme.ActivePillStroke, brush => _activeShape.StrokeBrush = brush);
         ReplaceColorBrush(ref _underlineFill, theme.ParseAccentOrDefault(activeAccentHex), brush => _underlineShape.FillBrush = brush);
     }
 
-    public void SetActive(PixelRect rect, uint dpi, bool animate)
+    public void SetActive(PixelRect rect, StripMetrics m, bool animate)
     {
         if (rect.IsEmpty)
         {
@@ -75,15 +75,12 @@ internal sealed class StripPillVisuals : IDisposable
         }
 
         _activeVisual.IsVisible = true;
-        float scale = dpi / (float)DpiScale.BaselineDpi;
-        float radius = (_style == TabStripStyle.Compact ? 3f : StripLayout.PillCornerRadiusDip) * scale;
+        float scale = m.Scale;
         float w = Math.Max(2f, rect.Width);
         float h = Math.Max(2f, rect.Height);
 
         _activeVisual.Size = new Vector2(w, h);
-        _activeGeo.Offset = new Vector2(0.5f, 0.5f);
-        _activeGeo.Size = new Vector2(Math.Max(1f, w - 1f), Math.Max(1f, h - 1f));
-        _activeGeo.CornerRadius = new Vector2(radius, radius);
+        ShapeTab(_activeGeo, w, h, m);
 
         bool showUnderline = _style == TabStripStyle.Underlined;
         _underlineVisual.IsVisible = showUnderline;
@@ -97,6 +94,17 @@ internal sealed class StripPillVisuals : IDisposable
         Vector3 destination = new(rect.Left, rect.Top, 0f);
         MoveVisual(_activeVisual, destination, animate);
         MoveVisual(_underlineVisual, barDest, animate && showUnderline);
+    }
+
+    private static void ShapeTab(CompositionRoundedRectangleGeometry geometry, float width, float height, StripMetrics m)
+    {
+        float radius = Math.Min(m.TabRadius, height * 0.5f);
+        // The visual cuts off everything outside its own size. A shape that is taller than the
+        // visual therefore keeps its round top corners and loses its round bottom corners.
+        float hiddenHeight = m.Style == TabStripStyle.Connected ? radius + 1f : 0f;
+        geometry.Offset = new Vector2(0.5f, 0.5f);
+        geometry.Size = new Vector2(Math.Max(1f, width - 1f), Math.Max(1f, height - 1f + hiddenHeight));
+        geometry.CornerRadius = new Vector2(radius, radius);
     }
 
     private void MoveVisual(Visual visual, Vector3 destination, bool animate)
@@ -115,7 +123,7 @@ internal sealed class StripPillVisuals : IDisposable
         visual.StartAnimation(nameof(Visual.Offset), spring);
     }
 
-    public void SetHover(PixelRect rect, uint dpi, bool visible, bool animate)
+    public void SetHover(PixelRect rect, StripMetrics m, bool visible, bool animate)
     {
         if (!visible || rect.IsEmpty)
         {
@@ -123,15 +131,12 @@ internal sealed class StripPillVisuals : IDisposable
             return;
         }
 
-        float scale = dpi / (float)DpiScale.BaselineDpi;
-        float radius = StripLayout.PillCornerRadiusDip * scale;
         float w = Math.Max(1f, rect.Width);
         float h = Math.Max(1f, rect.Height);
 
         _hoverVisual.Offset = new Vector3(rect.Left, rect.Top, 0f);
         _hoverVisual.Size = new Vector2(w, h);
-        _hoverGeo.Size = new Vector2(w, h);
-        _hoverGeo.CornerRadius = new Vector2(radius, radius);
+        ShapeTab(_hoverGeo, w, h, m);
         FadeHover(1f, animate ? 100 : 0);
     }
 

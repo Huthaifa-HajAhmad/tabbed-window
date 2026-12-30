@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using TabbedWindow.Core;
 using TabbedWindow.Platform;
@@ -16,6 +17,7 @@ public sealed class SettingsController
     private readonly CrashLogStore _crashLogs = new();
     private readonly AgentIpcClient _ipc;
     private readonly bool _hasExplicitPipe;
+    private readonly EditQueue _queue = new(); // Without it, a slow old answer could replace a newer edit.
 
     public AppSettings CurrentSettings { get; private set; } = AppSettings.Default;
     public WorkspaceDocument Workspaces { get; private set; } = WorkspaceDocument.Empty;
@@ -41,11 +43,39 @@ public sealed class SettingsController
         _ipc = new AgentIpcClient(options.PipeName ?? AgentIpcProtocol.GetDefaultPipeName());
     }
 
-    public async Task RefreshAsync()
+    public Task RefreshAsync()
+    {
+        int edit = _queue.LatestEdit;
+        return _queue.RunAsync(() => RefreshNowAsync(edit));
+    }
+
+    /// <summary>
+    /// Shows the new settings at once and saves them when it is their turn. Every edit contains all earlier ones,
+    /// so an edit that is no longer the latest does not need to be sent.
+    /// </summary>
+    public Task ApplySettingsAsync(AppSettings updated)
+    {
+        SettingsValidationResult validated = AppSettingsValidator.Validate(updated);
+        CurrentSettings = validated.Settings;
+        Warnings = validated.Warnings;
+        LastError = null;
+        int edit = _queue.StartEdit();
+        return _queue.RunAsync(() => edit == _queue.LatestEdit ? SaveAsync(validated.Settings, edit) : Task.CompletedTask);
+    }
+
+    /// <summary>Completes when no change is waiting to be saved.</summary>
+    public Task FinishSavingAsync() => _queue.RunAsync(() => Task.CompletedTask);
+
+    private void ShowSettings(AppSettings settings, int edit)
+    {
+        if (edit == _queue.LatestEdit) { CurrentSettings = settings; }
+    }
+
+    private async Task RefreshNowAsync(int edit)
     {
         SettingsLoadResult local = _settingsStore.LoadOrDefault();
         WorkspaceLoadResult wsLocal = _workspaceStore.LoadOrDefault();
-        CurrentSettings = local.Settings;
+        ShowSettings(local.Settings, edit);
         Workspaces = wsLocal.Document;
         Warnings = [.. local.Warnings, .. wsLocal.Warnings];
         StartWithWindows = _startup.IsEnabled();
@@ -57,7 +87,7 @@ public sealed class SettingsController
         {
             IsConnected = true;
             AgentStatus = status;
-            CurrentSettings = status.EffectiveSettings;
+            ShowSettings(status.EffectiveSettings, edit);
             StartWithWindows = status.StartWithWindows;
             Warnings = [.. status.Warnings, .. wsLocal.Warnings];
         }
@@ -78,21 +108,16 @@ public sealed class SettingsController
         StateChanged?.Invoke();
     }
 
-    public async Task ApplySettingsAsync(AppSettings updated)
+    private async Task SaveAsync(AppSettings settings, int edit)
     {
-        SettingsValidationResult validated = AppSettingsValidator.Validate(updated);
-        CurrentSettings = validated.Settings;
-        Warnings = validated.Warnings;
-        LastError = null;
-
         if (IsConnected || _hasExplicitPipe)
         {
-            IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.ApplySettings, Settings: validated.Settings));
+            IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.ApplySettings, Settings: settings));
             if (reply.Ok && reply.Status is { } status)
             {
                 IsConnected = true;
                 AgentStatus = status;
-                CurrentSettings = status.EffectiveSettings;
+                ShowSettings(status.EffectiveSettings, edit);
                 Warnings = status.Warnings;
                 StateChanged?.Invoke();
                 return;
@@ -101,12 +126,12 @@ public sealed class SettingsController
 
         try
         {
-            _settingsStore.SaveAtomic(validated.Settings);
+            _settingsStore.SaveAtomic(settings);
             IsConnected = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            LastError = $"Could not save settings.json: {ex.Message}";
+            LastError = $"Your changes could not be saved: {ex.Message}";
         }
 
         StateChanged?.Invoke();
@@ -123,7 +148,7 @@ public sealed class SettingsController
         if (string.IsNullOrWhiteSpace(name)) { LastError = "Enter a workspace name first."; StateChanged?.Invoke(); return; }
         IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.SaveActiveWorkspace, TargetId: groupId, Name: name.Trim()));
         if (reply.Ok && reply.Workspaces is { } doc) { Workspaces = doc; LastError = null; }
-        else { LastError = reply.Error ?? "Agent must be running to save an active group."; }
+        else { LastError = reply.Error ?? "Start Tabbed Window and group some windows first."; }
         StateChanged?.Invoke();
     }
 
@@ -131,7 +156,7 @@ public sealed class SettingsController
     {
         IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.PreviewWorkspaceRestore, TargetId: workspaceId));
         if (reply.Ok && reply.RestorePlan is { } plan) { LastError = null; return plan; }
-        LastError = reply.Error ?? "Could not preview workspace restore (is the agent running?).";
+        LastError = reply.Error ?? "Start Tabbed Window first, then open the workspace again.";
         StateChanged?.Invoke();
         return null;
     }
@@ -140,7 +165,7 @@ public sealed class SettingsController
     {
         IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.RestoreWorkspace, TargetId: workspaceId, LaunchEntryIndices: launchIndices));
         if (reply.Ok && reply.Status is { } status) { AgentStatus = status; LastError = null; }
-        else { LastError = reply.Error ?? "Could not restore workspace."; }
+        else { LastError = reply.Error ?? "The workspace could not be opened."; }
         StateChanged?.Invoke();
     }
 
@@ -169,7 +194,7 @@ public sealed class SettingsController
             if (enabled && !File.Exists(agentExe))
             {
                 StartWithWindows = _startup.IsEnabled();
-                LastError = "Could not locate TabbedWindow.Agent.exe next to Settings; start the agent or use the installed copy.";
+                LastError = "The app file TabbedWindow.Agent.exe was not found next to Settings. Start Tabbed Window first, or use the installed copy.";
                 StateChanged?.Invoke();
                 return;
             }
@@ -180,7 +205,7 @@ public sealed class SettingsController
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FileNotFoundException)
         {
-            LastError = $"Could not update Start with Windows: {ex.Message}";
+            LastError = $"“Start with Windows” could not be changed: {ex.Message}";
         }
         StateChanged?.Invoke();
     }
@@ -190,11 +215,10 @@ public sealed class SettingsController
         if (IsConnected)
         {
             IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.CheckForUpdates), timeoutMs: 18000);
-            if (reply.UpdateCheck is { } check) { LastUpdateCheck = check; LastError = reply.Ok ? null : reply.Error; StateChanged?.Invoke(); return; }
+            if (reply.UpdateCheck is { } check) { LastUpdateCheck = check; StateChanged?.Invoke(); return; }
         }
         using UpdateChecker checker = new();
         LastUpdateCheck = await checker.CheckAsync(AppVersionInfo.CurrentVersion, AppVersionInfo.CurrentOsBuild);
-        LastError = LastUpdateCheck.Succeeded ? null : LastUpdateCheck.Message;
         StateChanged?.Invoke();
     }
 
@@ -215,36 +239,60 @@ public sealed class SettingsController
                 summary, CurrentSettings, [], new RecoveryJournal(), _crashLogs, new DiagnosticsExportOptions(includeWindowTitles));
             LastError = null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { LastError = $"Could not export diagnostics bundle: {ex.Message}"; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { LastError = $"The report could not be saved: {ex.Message}"; }
         StateChanged?.Invoke();
     }
 
-    public static void OpenDiagnosticsFolder()
+    public void OpenDownloadPage()
+    {
+        if (LastUpdateCheck is not { } check) { return; }
+        OpenInWindows(check.DownloadPageUrl);
+    }
+
+    public void OpenDiagnosticsFolder()
     {
         Directory.CreateDirectory(DiagnosticsBundleExporter.DefaultOutputDirectory);
-        using Process? p = Process.Start(new ProcessStartInfo(DiagnosticsBundleExporter.DefaultOutputDirectory) { UseShellExecute = true });
+        OpenInWindows(DiagnosticsBundleExporter.DefaultOutputDirectory);
     }
 
     public void OpenSettingsJson()
     {
         _settingsStore.EnsureFileExists(CurrentSettings);
-        using Process? p = Process.Start(new ProcessStartInfo(_settingsStore.FilePath) { UseShellExecute = true });
+        OpenInWindows(_settingsStore.FilePath);
     }
 
-    private async Task SendSimpleActionAsync(string action, Guid? targetId = null)
+    // Windows reports an error when no program can open this kind of file, or when a policy blocks it.
+    private void OpenInWindows(string target)
+    {
+        try { using Process? p = Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        catch (Win32Exception ex)
+        {
+            if (ex.NativeErrorCode == 1223) { return; } // The user cancelled a question from Windows.
+            LastError = $"Windows could not open {target}: {ex.Message}";
+            StateChanged?.Invoke();
+        }
+    }
+
+    private Task SendSimpleActionAsync(string action, Guid? targetId = null)
+    {
+        int edit = _queue.LatestEdit;
+        return _queue.RunAsync(() => SendActionNowAsync(action, targetId, edit));
+    }
+
+    private async Task SendActionNowAsync(string action, Guid? targetId, int edit)
     {
         IpcResponse reply = await _ipc.SendAsync(new IpcRequest(action, TargetId: targetId));
         if (reply.Ok && reply.Status is { } status)
         {
             IsConnected = true;
             AgentStatus = status;
-            CurrentSettings = status.EffectiveSettings;
+            ShowSettings(status.EffectiveSettings, edit);
             Warnings = status.Warnings;
             LastError = null;
         }
         else
         {
-            LastError = reply.Error ?? "Agent is not running.";
+            LastError = reply.Error ?? "Tabbed Window is not running.";
         }
 
         StateChanged?.Invoke();

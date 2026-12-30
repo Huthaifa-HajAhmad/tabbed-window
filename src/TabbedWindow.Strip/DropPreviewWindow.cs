@@ -85,13 +85,15 @@ public sealed unsafe class DropPreviewWindow : IDisposable
 
         PInvoke.SetWindowPos((HWND)_hwnd, HWND.Null, bounds.Left, bounds.Top, _widthPx, _heightPx,
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOOWNERZORDER);
-        if (aboveHwnd != 0) { StripWindowInterop.SetZOrderAbove(_hwnd, aboveHwnd); }
+        if (aboveHwnd != 0) { _ = StripWindowInterop.SetZOrderAbove(_hwnd, aboveHwnd); }
 
         DrawPreview(label, isRefused, dpi == 0 ? DpiScale.BaselineDpi : dpi);
         PInvoke.ShowWindow((HWND)_hwnd, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);
         _visible = true;
         AnimateOpacity(1f, _theme.AreAnimationsEnabled ? 120 : 0);
     }
+
+    public void ApplyVisualOptions(StripVisualOptions options) => _theme.Apply(options);
 
     public void Hide()
     {
@@ -127,9 +129,9 @@ public sealed unsafe class DropPreviewWindow : IDisposable
 
         ID2D1DeviceContext* ctx = (ID2D1DeviceContext*)rawCtx;
         float scale = dpi / (float)DpiScale.BaselineDpi;
-        D2D1_COLOR_F bg = isRefused ? _theme.NoticeBg : new() { r = _theme.TintColor(190).R / 255f, g = _theme.TintColor(190).G / 255f, b = _theme.TintColor(190).B / 255f, a = _theme.IsHighContrast ? 1f : 0.80f };
+        D2D1_COLOR_F bg = isRefused ? _theme.NoticeBg : StripTheme.ToD2D(_theme.PanelColor);
         D2D1_COLOR_F border = isRefused ? StripTheme.WarningDot : _theme.AccentColorF;
-        D2D1_COLOR_F fg = isRefused ? _theme.NoticeText : (_theme.IsHighContrast ? _theme.MutedText : _theme.ActiveText);
+        D2D1_COLOR_F fg = isRefused ? _theme.NoticeText : StripTheme.ToD2D(_theme.PanelText);
         ID2D1SolidColorBrush* bgBrush = null, borderBrush = null, fgBrush = null;
 
         try
@@ -144,9 +146,9 @@ public sealed unsafe class DropPreviewWindow : IDisposable
             ctx->CreateSolidColorBrush(&fg, null, &fgBrush);
             if (bgBrush is null || borderBrush is null || fgBrush is null) { return; }
 
-            D2D1_ROUNDED_RECT outer = new() { rect = new() { left = 0.5f, top = 0.5f, right = _widthPx - 0.5f, bottom = _heightPx - 0.5f }, radiusX = 6f * scale, radiusY = 6f * scale };
+            D2D1_ROUNDED_RECT outer = new() { rect = new() { left = scale, top = scale, right = _widthPx - scale, bottom = _heightPx - scale }, radiusX = 7f * scale, radiusY = 7f * scale };
             ctx->FillRoundedRectangle(&outer, (ID2D1Brush*)bgBrush);
-            ctx->DrawRoundedRectangle(&outer, (ID2D1Brush*)borderBrush, 1.5f * scale, null);
+            ctx->DrawRoundedRectangle(&outer, (ID2D1Brush*)borderBrush, 2f * scale, null);
             ctx->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE.D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
 
             D2D_RECT_F tr = new() { left = 12f * scale, top = 0f, right = Math.Max(12f * scale, _widthPx - (12f * scale)), bottom = _heightPx };
@@ -179,18 +181,7 @@ public sealed unsafe class DropPreviewWindow : IDisposable
         if (_cachedDpi == dpi && _textFormat is not null) { return; }
         if (_textFormat is not null) { _textFormat->Release(); _textFormat = null; }
         float scale = dpi / (float)DpiScale.BaselineDpi;
-        IDWriteTextFormat* fmt = null;
-        fixed (char* family = "Segoe UI Variable Text")
-        fixed (char* locale = "en-US")
-        {
-            _host.DWriteFactory->CreateTextFormat(family, null, DWRITE_FONT_WEIGHT.DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE.DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH.DWRITE_FONT_STRETCH_NORMAL, 12f * scale, locale, &fmt);
-        }
-        if (fmt is not null)
-        {
-            fmt->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT.DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-            fmt->SetWordWrapping(DWRITE_WORD_WRAPPING.DWRITE_WORD_WRAPPING_NO_WRAP);
-        }
-        _textFormat = fmt;
+        _textFormat = StripTextFormats.Create(_host.DWriteFactory, "Segoe UI Variable Text", 13f * scale, DWRITE_FONT_WEIGHT.DWRITE_FONT_WEIGHT_SEMI_BOLD, isTitle: true);
         _cachedDpi = dpi;
     }
 

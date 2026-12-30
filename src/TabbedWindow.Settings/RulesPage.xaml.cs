@@ -1,148 +1,94 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Navigation;
 using TabbedWindow.Core;
 
 namespace TabbedWindow.Settings;
 
-public sealed partial class RulesPage : Page
+public sealed partial class RulesPage : ControllerPage
 {
-    private SettingsController? _controller;
-    private bool _loading;
-
     public RulesPage() => InitializeComponent();
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    protected override void ShowState()
     {
-        base.OnNavigatedTo(e);
-        _controller = e.Parameter as SettingsController;
-        if (_controller is null) { return; }
-        _controller.StateChanged += SyncFromController;
-        SyncFromController();
+        AutoGroupToggle.IsOn = Controller.CurrentSettings.AutoGroupingEnabled;
+        ShowRules();
+        ShowExclusions();
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
-    {
-        base.OnNavigatedFrom(e);
-        if (_controller is not null) { _controller.StateChanged -= SyncFromController; }
-    }
+    private IReadOnlyList<AutoGroupingRule> Rules => Controller.CurrentSettings.AutoGroupingRules ?? [];
 
-    private void SyncFromController()
+    private void ShowRules()
     {
-        if (!DispatcherQueue.HasThreadAccess) { _ = DispatcherQueue.TryEnqueue(SyncFromController); return; }
-        if (_controller is null) { return; }
-        _loading = true;
-        try
+        RulesPanel.Children.Clear();
+        foreach (AutoGroupingRule rule in Rules)
         {
-            AppSettings s = _controller.CurrentSettings;
-            AutoGroupToggle.IsOn = s.AutoGroupingEnabled;
-            RenderExclusions(s.ExcludedProcesses);
-            RenderRules(s.AutoGroupingRules ?? []);
-        }
-        finally { _loading = false; }
-    }
+            ToggleSwitch toggle = new() { IsOn = rule.Enabled, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(toggle, $"Use rule {rule.Name}");
+            toggle.Toggled += async (_, _) => await SaveRulesAsync(Rules.Select(r => r.Id == rule.Id ? r with { Enabled = toggle.IsOn } : r));
+            Button delete = new() { Content = "Delete", VerticalAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(delete, $"Delete rule {rule.Name}");
+            delete.Click += async (_, _) => await SaveRulesAsync(Rules.Where(r => r.Id != rule.Id));
 
-    private void RenderExclusions(IReadOnlyList<string> list)
-    {
-        ExclusionList.Items.Clear();
-        foreach (string proc in list)
-        {
-            bool isDefault = ProcessExclusionMatcher.IsExcluded(proc, ProcessExclusionMatcher.DefaultExcludedProcesses);
-            Grid row = new() { Padding = new Thickness(0, 4, 0, 4) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            TextBlock label = new() { Text = isDefault ? $"{proc} (default)" : proc, VerticalAlignment = VerticalAlignment.Center };
-            Button remove = new() { Content = "Remove", Tag = proc };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, $"Remove {proc} from exclusions");
-            remove.Click += OnRemoveExclusionClick;
-            Grid.SetColumn(remove, 1);
-            row.Children.Add(label);
-            row.Children.Add(remove);
-            ExclusionList.Items.Add(row);
+            RulesPanel.Children.Add(new SettingRow
+            {
+                Header = rule.Name,
+                Description = Describe(rule),
+                Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { toggle, delete } }
+            });
         }
     }
 
-    private void RenderRules(IReadOnlyList<AutoGroupingRule> rules)
+    private static string Describe(AutoGroupingRule rule)
     {
-        RulesList.Items.Clear();
-        foreach (AutoGroupingRule rule in rules)
+        List<string> conditions = [];
+        if (rule.ProcessName is { } app) { conditions.Add($"App is {app}"); }
+        if (rule.TitleContains is { } title) { conditions.Add($"title contains “{title}”"); }
+        return string.Join(" and ", conditions);
+    }
+
+    private void ShowExclusions()
+    {
+        ExclusionsPanel.Children.Clear();
+        foreach (string app in Controller.CurrentSettings.ExcludedProcesses)
         {
-            Grid row = new() { Padding = new Thickness(0, 4, 0, 4), ColumnSpacing = 8 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            ToggleSwitch toggle = new() { IsOn = rule.Enabled, Tag = rule.Id, OnContent = string.Empty, OffContent = string.Empty, MinWidth = 48 };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, $"Enable rule {rule.Name}");
-            toggle.Toggled += OnRuleToggled;
-            string cond = string.Join(" · ", new[] { rule.ProcessName, rule.TitleContains is null ? null : $"title contains \"{rule.TitleContains}\"" }.Where(x => !string.IsNullOrEmpty(x)));
-            TextBlock text = new() { Text = $"{rule.Name} ({cond})", VerticalAlignment = VerticalAlignment.Center };
-            Button delete = new() { Content = "Delete", Tag = rule.Id };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(delete, $"Delete rule {rule.Name}");
-            delete.Click += OnDeleteRuleClick;
-
-            Grid.SetColumn(text, 1);
-            Grid.SetColumn(delete, 2);
-            row.Children.Add(toggle);
-            row.Children.Add(text);
-            row.Children.Add(delete);
-            RulesList.Items.Add(row);
+            Button remove = new() { Content = "Remove" };
+            AutomationProperties.SetName(remove, $"Remove {app} from the excluded apps");
+            remove.Click += async (_, _) => await SaveExclusionsAsync(
+                [.. Controller.CurrentSettings.ExcludedProcesses.Where(p => !p.Equals(app, StringComparison.OrdinalIgnoreCase))]);
+            ExclusionsPanel.Children.Add(new SettingRow { Header = app, MinHeight = 0, Content = remove });
         }
     }
+
+    private Task SaveRulesAsync(IEnumerable<AutoGroupingRule> rules) =>
+        Controller.ApplySettingsAsync(Controller.CurrentSettings with { AutoGroupingRules = [.. rules] });
+
+    private Task SaveExclusionsAsync(IReadOnlyList<string> apps) =>
+        Controller.ApplySettingsAsync(Controller.CurrentSettings with { ExcludedProcesses = apps });
 
     private async void OnAddExclusionClick(object sender, RoutedEventArgs e)
     {
-        if (_controller is null || ProcessExclusionMatcher.NormalizeEntry(AddExclusionBox.Text) is not { } entry) { return; }
+        if (ProcessExclusionMatcher.NormalizeEntry(AddExclusionBox.Text) is not { } entry) { return; }
         AddExclusionBox.Text = string.Empty;
-        List<string> next = [.. _controller.CurrentSettings.ExcludedProcesses, entry];
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { ExcludedProcesses = next });
+        await SaveExclusionsAsync([.. Controller.CurrentSettings.ExcludedProcesses, entry]);
     }
 
-    private async void OnRemoveExclusionClick(object sender, RoutedEventArgs e)
-    {
-        if (_controller is null || (sender as Button)?.Tag is not string proc) { return; }
-        List<string> next = [.. _controller.CurrentSettings.ExcludedProcesses.Where(p => !p.Equals(proc, StringComparison.OrdinalIgnoreCase))];
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { ExcludedProcesses = next });
-    }
-
-    private async void OnResetExclusionsClick(object sender, RoutedEventArgs e)
-    {
-        if (_controller is null) { return; }
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { ExcludedProcesses = ProcessExclusionMatcher.DefaultExcludedProcesses });
-    }
+    private async void OnResetExclusionsClick(object sender, RoutedEventArgs e) =>
+        await SaveExclusionsAsync(ProcessExclusionMatcher.DefaultExcludedProcesses);
 
     private async void OnAutoGroupToggled(object sender, RoutedEventArgs e)
     {
-        if (_loading || _controller is null) { return; }
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { AutoGroupingEnabled = AutoGroupToggle.IsOn });
+        if (IsLoading) { return; }
+        await Controller.ApplySettingsAsync(Controller.CurrentSettings with { AutoGroupingEnabled = AutoGroupToggle.IsOn });
     }
 
     private async void OnAddRuleClick(object sender, RoutedEventArgs e)
     {
-        if (_controller is null) { return; }
-        string? proc = ProcessExclusionMatcher.NormalizeEntry(RuleProcBox.Text);
+        string? app = ProcessExclusionMatcher.NormalizeEntry(RuleProcBox.Text);
         string? title = string.IsNullOrWhiteSpace(RuleTitleBox.Text) ? null : RuleTitleBox.Text.Trim();
-        if (proc is null && title is null) { return; }
-        string name = string.IsNullOrWhiteSpace(RuleNameBox.Text) ? (proc ?? title!) : RuleNameBox.Text.Trim();
-        AutoGroupingRule added = new(Guid.NewGuid(), name, true, proc, title);
-        List<AutoGroupingRule> next = [.. (_controller.CurrentSettings.AutoGroupingRules ?? []), added];
-        RuleNameBox.Text = string.Empty; RuleProcBox.Text = string.Empty; RuleTitleBox.Text = string.Empty;
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { AutoGroupingRules = next });
-    }
-
-    private async void OnRuleToggled(object sender, RoutedEventArgs e)
-    {
-        if (_loading || _controller is null || (sender as ToggleSwitch)?.Tag is not Guid id) { return; }
-        bool on = ((ToggleSwitch)sender).IsOn;
-        List<AutoGroupingRule> next = [.. (_controller.CurrentSettings.AutoGroupingRules ?? []).Select(r => r.Id == id ? r with { Enabled = on } : r)];
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { AutoGroupingRules = next });
-    }
-
-    private async void OnDeleteRuleClick(object sender, RoutedEventArgs e)
-    {
-        if (_controller is null || (sender as Button)?.Tag is not Guid id) { return; }
-        List<AutoGroupingRule> next = [.. (_controller.CurrentSettings.AutoGroupingRules ?? []).Where(r => r.Id != id)];
-        await _controller.ApplySettingsAsync(_controller.CurrentSettings with { AutoGroupingRules = next });
+        if (app is null && title is null) { return; }
+        string name = string.IsNullOrWhiteSpace(RuleNameBox.Text) ? (app ?? title!) : RuleNameBox.Text.Trim();
+        RuleNameBox.Text = RuleProcBox.Text = RuleTitleBox.Text = string.Empty;
+        await SaveRulesAsync(Rules.Append(new AutoGroupingRule(Guid.NewGuid(), name, true, app, title)));
     }
 }

@@ -69,6 +69,8 @@ public sealed unsafe class TabHoverPreviewWindow : IDisposable
         _ = ShowWindow(_hwnd, 4); // SW_SHOWNOACTIVATE
     }
 
+    public void ApplyVisualOptions(StripVisualOptions options) => _theme.Apply(options);
+
     public void Hide()
     {
         UnregisterThumbnail();
@@ -185,15 +187,15 @@ public sealed unsafe class TabHoverPreviewWindow : IDisposable
         if (hdc == 0) { return; }
         try
         {
-            Windows.UI.Color bg = _theme.TintColor(255);
-            nint bgBrush = CreateSolidBrush((uint)((bg.B << 16) | (bg.G << 8) | bg.R));
+            Windows.UI.Color bg = _theme.PanelColor;
+            nint bgBrush = CreateSolidBrush(StripTheme.ToColorRef(bg));
             NativeRect full = new() { Left = 0, Top = 0, Right = _widthPx, Bottom = _heightPx };
             _ = FillRect(hdc, &full, bgBrush);
             _ = DeleteObject(bgBrush);
             if (_info is null) { return; }
 
             Windows.UI.Color accent = _theme.ParseAccentOrDefault(_info.AccentColorHex);
-            nint accentBrush = CreateSolidBrush((uint)((accent.B << 16) | (accent.G << 8) | accent.R));
+            nint accentBrush = CreateSolidBrush(StripTheme.ToColorRef(accent));
             NativeRect bar = new() { Left = 0, Top = 0, Right = _widthPx, Bottom = Math.Max(2, DpiScale.DipToPixels(3, _dpi)) };
             _ = FillRect(hdc, &bar, accentBrush);
             _ = DeleteObject(accentBrush);
@@ -211,13 +213,13 @@ public sealed unsafe class TabHoverPreviewWindow : IDisposable
         try
         {
             int pad = DpiScale.DipToPixels(10, _dpi);
-            _ = SetTextColor(hdc, _theme.IsHighContrast ? GetSysColor(8) : (_theme.IsLight ? 0x00181818u : 0x00F4F4F6u));
+            _ = SetTextColor(hdc, StripTheme.ToColorRef(_theme.PanelText));
             NativeRect tr = new() { Left = pad, Top = DpiScale.DipToPixels(8, _dpi), Right = _widthPx - pad, Bottom = DpiScale.DipToPixels(26, _dpi) };
             string title = string.IsNullOrWhiteSpace(info.Title) ? "Window" : info.Title;
             _ = DrawTextW(hdc, title, title.Length, &tr, 0x8820u); // DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX
 
             _ = SelectObject(hdc, subFont);
-            _ = SetTextColor(hdc, _theme.IsHighContrast ? GetSysColor(17) : (_theme.IsLight ? 0x005B5252u : 0x00CCC4C4u));
+            _ = SetTextColor(hdc, StripTheme.ToColorRef(_theme.PanelHintText));
             NativeRect sr = new() { Left = pad, Top = DpiScale.DipToPixels(25, _dpi), Right = _widthPx - pad, Bottom = DpiScale.DipToPixels(42, _dpi) };
             string subtitle = BuildSubtitle(info);
             _ = DrawTextW(hdc, subtitle, subtitle.Length, &sr, 0x8820u);

@@ -27,6 +27,11 @@ internal sealed record AgentOptions(
     bool CheckUpdates = false,
     bool NoSingleInstance = false)
 {
+    /// <summary>True when a person starts the app normally, and not a script, a test or the demo.</summary>
+    public bool IsEverydayLaunch => !DemoMode && !NoTray && AttachHwnds.Count == 0 && ExitAfterMs <= 0;
+
+    public bool PrintsToTerminal => PrintVersion || ExportDiagnostics || CheckUpdates || DemoMode;
+
     public static AgentOptions Parse(string[] args)
     {
         OptionParser parser = new();

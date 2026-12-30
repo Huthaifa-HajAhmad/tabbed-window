@@ -85,6 +85,8 @@ public sealed record AppState(
     int StripGapDips = 0,
     int StripHeightDips = StripGeometry.StripHeightDips)
 {
+    public Guid? LastUsedGroupId { get; init; }
+
     public static AppState Create(
         InactiveWindowMode mode = InactiveWindowMode.AlwaysMinimized,
         int stripGapDips = 0,
@@ -107,6 +109,10 @@ public sealed record AppState(
 
         return null;
     }
+
+    /// <summary>The group with the window that the user worked with last. Falls back to the newest group. Null without groups.</summary>
+    public TabGroup? FindLastUsedGroup() =>
+        (LastUsedGroupId is { } id ? FindGroupById(id) : null) ?? (Groups.Count > 0 ? Groups[^1] : null);
 
     public TabGroup? FindGroupByWindow(WindowIdentity id)
     {

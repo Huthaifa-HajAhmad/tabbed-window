@@ -196,11 +196,10 @@ internal sealed class DragGroupingCoordinator
         }
 
         ClearStripHighlight();
-        string incomingTitle = WindowInspector.GetWindowTitle(session.Source.Hwnd);
-        if (string.IsNullOrWhiteSpace(incomingTitle)) { incomingTitle = "Tab"; }
+        string targetTitle = WindowInspector.GetWindowTitle(target.Hwnd);
         string label = target.IsRefused
-            ? (target.RefusedReason == WindowExclusionReason.Elevated ? "Can't group: runs as administrator" : "Can't group: excluded in settings")
-            : $"+ Group \"{incomingTitle}\"";
+            ? (target.RefusedReason == WindowExclusionReason.Elevated ? "This window runs as administrator and can't be grouped" : "This app is excluded in Settings")
+            : string.IsNullOrWhiteSpace(targetTitle) ? "Release to group these windows" : $"Release to group with \"{targetTitle}\"";
         StripPlacementResult place = StripGeometry.ComputeDocked(target.TargetBounds, target.TargetWorkArea, target.TargetDpi, _getState().StripGapDips, _getState().StripHeightDips);
         _preview.Show(place.StripRect, target.TargetDpi, label, target.IsRefused, session.Source.Hwnd);
     }

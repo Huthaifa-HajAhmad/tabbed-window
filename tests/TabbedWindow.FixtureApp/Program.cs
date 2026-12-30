@@ -33,6 +33,9 @@ internal static unsafe class Program
     [DllImport("user32.dll", ExactSpelling = true)]
     private static extern bool EnableWindow(nint hWnd, bool bEnable);
 
+    [DllImport("dwmapi.dll", ExactSpelling = true)]
+    private static extern int DwmSetWindowAttribute(nint hWnd, uint attribute, uint* value, uint size);
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -51,6 +54,11 @@ internal static unsafe class Program
         if (s_options.Translucent)
         {
             PInvoke.SetLayeredWindowAttributes(hwnd, default, s_options.Alpha, LAYERED_WINDOW_ATTRIBUTES_FLAGS.LWA_ALPHA);
+        }
+
+        if (s_options.TitleBarColorRef is { } titleBarColor)
+        {
+            _ = DwmSetWindowAttribute((nint)hwnd.Value, 35, &titleBarColor, sizeof(uint)); // DWMWA_CAPTION_COLOR
         }
 
         PInvoke.ShowWindow(hwnd, SHOW_WINDOW_CMD.SW_SHOW);

@@ -33,24 +33,14 @@ internal static class Program
     {
         using ComApartmentScope com = new();
         AgentOptions options = AgentOptions.Parse(args);
+        if (options.PrintsToTerminal) { ParentConsole.Attach(); }
         if (options.PrintVersion) { Console.WriteLine(AppVersionInfo.CurrentVersion); return 0; }
 
         SettingsStore settingsStore = new(options.SettingsPath);
+        bool isFirstRun = options.IsEverydayLaunch && !File.Exists(settingsStore.FilePath);
         SettingsLoadResult loaded = settingsStore.LoadOrDefault();
         AppSettings effective = options.MergeWith(loaded.Settings);
-
-        if (options.ExportDiagnostics)
-        {
-            string zip = AgentReleaseBridge.ExportDiagnostics(null, effective, loaded.Warnings, new DiagnosticsExportOptions(options.IncludeWindowTitles), options.DiagnosticsOutputPath);
-            Console.WriteLine(zip);
-            return 0;
-        }
-        if (options.CheckUpdates)
-        {
-            UpdateCheckResult check = AgentReleaseBridge.CheckForUpdatesAsync().GetAwaiter().GetResult();
-            Console.WriteLine(check.Message ?? (check.UpdateAvailable ? check.LatestVersion : "Up to date."));
-            return check.Succeeded ? 0 : 1;
-        }
+        if (RunSingleCommand(options, effective, loaded.Warnings) is { } exitCode) { return exitCode; }
 
         bool useSingleInstance = !options.NoSingleInstance && !options.DemoMode && options.AttachHwnds.Count == 0 && string.IsNullOrWhiteSpace(options.PipeName);
         bool createdNew = true;
@@ -59,52 +49,14 @@ internal static class Program
             : null;
         if (useSingleInstance && !createdNew)
         {
-            Console.WriteLine("TabbedWindow.Agent is already running for this user.");
+            // The app has no main window. Opening Settings shows the person that it is already running.
+            _ = AgentHostV1Bridge.TryLaunchSettings(null, settingsStore.FilePath, options.WorkspacesPath);
             return 0;
         }
 
-        bool stopRequested = false;
-        Console.CancelKeyPress += (_, e) => { e.Cancel = true; stopRequested = true; };
-
         try
         {
-            List<Process> demoChildren = [];
-            DemoStageWindow? stage = null;
-            StripVisualOptions visualOptions = new(
-                effective.BackdropTier, effective.TabStyle, effective.TintOpacityPercent,
-                effective.AccentColorHex, effective.HoverPreviewsEnabled);
-            using AgentHost host = new(
-                effective.InactiveMode,
-                effective.BackdropTier,
-                options.JournalPath,
-                effective.StripGapDips,
-                effective.ExcludedProcesses,
-                effective.GroupingModifier,
-                visualOptions: visualOptions,
-                autoGroupingEnabled: effective.AutoGroupingEnabled,
-                autoGroupingRules: effective.AutoGroupingRules);
-            AgentReleaseBridge.RegisterCrashHandlers(() => host.State);
-            using AgentRuntimeController runtime = new(
-                host, settingsStore, effective, loaded.Warnings,
-                enableTray: !options.NoTray && !options.DemoMode,
-                enableHotkeys: !options.NoHotkeys && !options.DemoMode,
-                requestExit: () => stopRequested = true,
-                enableIpc: !options.DemoMode || !string.IsNullOrWhiteSpace(options.PipeName),
-                pipeName: options.PipeName,
-                workspacesPath: options.WorkspacesPath);
-
-            if (options.DemoMode) { stage = StartDemoWindows(host, demoChildren, effective.InactiveMode, effective.BackdropTier); }
-            else if (options.AttachHwnds.Count >= 2)
-            {
-                for (int i = 0; i + 1 < options.AttachHwnds.Count; i += 2) { host.AttachPair(options.AttachHwnds[i], options.AttachHwnds[i + 1]); }
-            }
-            else { host.RecoverFromJournal(); }
-
-            WriteReadyFile(options.ReadyFilePath, host);
-            Console.WriteLine($"TabbedWindow.Agent running (mode={effective.InactiveMode}, backdrop={effective.BackdropTier}, gap={effective.StripGapDips}DIP, groups={host.State.Groups.Count}).");
-
-            try { RunMessageLoop(host, runtime, options.ExitAfterMs, () => stopRequested, () => stopRequested = true); }
-            finally { AgentReleaseBridge.ClearActiveStateProvider(); stage?.Dispose(); StopDemoChildren(demoChildren); }
+            RunAgent(options, settingsStore, effective, loaded.Warnings, isFirstRun);
             return 0;
         }
         catch (Exception ex)
@@ -113,6 +65,65 @@ internal static class Program
             Console.Error.WriteLine($"TabbedWindow.Agent crashed: {ex.Message}");
             return 1;
         }
+    }
+
+    /// <summary>Runs an option that prints one result and ends. Returns null when the app should start normally.</summary>
+    private static int? RunSingleCommand(AgentOptions options, AppSettings settings, IReadOnlyList<string> warnings)
+    {
+        if (options.ExportDiagnostics)
+        {
+            string zip = AgentReleaseBridge.ExportDiagnostics(null, settings, warnings, new DiagnosticsExportOptions(options.IncludeWindowTitles), options.DiagnosticsOutputPath);
+            Console.WriteLine(zip);
+            return 0;
+        }
+
+        if (!options.CheckUpdates) { return null; }
+        UpdateCheckResult check = AgentReleaseBridge.CheckForUpdatesAsync().GetAwaiter().GetResult();
+        Console.WriteLine(check.Message ?? (check.UpdateAvailable ? check.LatestVersion : "Up to date."));
+        return check.Succeeded ? 0 : 1;
+    }
+
+    private static void RunAgent(AgentOptions options, SettingsStore settingsStore, AppSettings settings, IReadOnlyList<string> warnings, bool isFirstRun)
+    {
+        bool stopRequested = false;
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; stopRequested = true; };
+        using AgentHost host = new(
+            settings.InactiveMode,
+            settings.BackdropTier,
+            options.JournalPath,
+            settings.StripGapDips,
+            settings.ExcludedProcesses,
+            settings.GroupingModifier,
+            visualOptions: StripVisualOptions.From(settings),
+            autoGroupingEnabled: settings.AutoGroupingEnabled,
+            autoGroupingRules: settings.AutoGroupingRules);
+        AgentReleaseBridge.RegisterCrashHandlers(() => host.State);
+        using AgentRuntimeController runtime = new(
+            host, settingsStore, settings, warnings,
+            enableTray: !options.NoTray && !options.DemoMode,
+            enableHotkeys: !options.NoHotkeys && !options.DemoMode,
+            requestExit: () => stopRequested = true,
+            enableIpc: !options.DemoMode || !string.IsNullOrWhiteSpace(options.PipeName),
+            pipeName: options.PipeName,
+            workspacesPath: options.WorkspacesPath);
+
+        List<Process> demoChildren = [];
+        DemoStageWindow? stage = OpenFirstGroups(options, host, demoChildren, settings);
+        WriteReadyFile(options.ReadyFilePath, host);
+        if (isFirstRun) { runtime.ShowWelcome(); }
+        Console.WriteLine($"TabbedWindow.Agent running (mode={settings.InactiveMode}, backdrop={settings.BackdropTier}, gap={settings.StripGapDips}DIP, groups={host.State.Groups.Count}).");
+
+        try { RunMessageLoop(host, runtime, options.ExitAfterMs, () => stopRequested, () => stopRequested = true); }
+        finally { AgentReleaseBridge.ClearActiveStateProvider(); stage?.Dispose(); StopDemoChildren(demoChildren); }
+    }
+
+    // A normal start brings back the groups of a run that ended unexpectedly.
+    private static DemoStageWindow? OpenFirstGroups(AgentOptions options, AgentHost host, List<Process> demoChildren, AppSettings settings)
+    {
+        if (options.DemoMode) { return StartDemoWindows(host, demoChildren, settings.InactiveMode, settings.BackdropTier); }
+        if (options.AttachHwnds.Count < 2) { host.RecoverFromJournal(); return null; }
+        for (int i = 0; i + 1 < options.AttachHwnds.Count; i += 2) { host.AttachPair(options.AttachHwnds[i], options.AttachHwnds[i + 1]); }
+        return null;
     }
 
     private static void RunMessageLoop(AgentHost host, AgentRuntimeController runtime, int exitAfterMs, Func<bool> isStopped, Action requestStop)

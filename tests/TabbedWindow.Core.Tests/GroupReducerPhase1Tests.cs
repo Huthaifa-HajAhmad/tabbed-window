@@ -36,6 +36,27 @@ public sealed class GroupReducerPhase1Tests
     }
 
     [Fact]
+    public void LastUsedGroup_FollowsTheWindowTheUserWorksWith()
+    {
+        WindowIdentity winD = new(0x104, 1004, 40);
+        AppState state = AppState.Create();
+        Assert.Null(state.FindLastUsedGroup());
+        state = GroupReducer.Reduce(state, new GroupWindowsRequested(Member(WinA, "A", RectA), Member(WinB, "B", RectA))).State;
+        state = GroupReducer.Reduce(state, new GroupWindowsRequested(Member(WinC, "C", RectB), Member(winD, "D", RectB))).State;
+        TabGroup first = state.FindGroupByWindow(WinA)!, second = state.FindGroupByWindow(WinC)!;
+        Assert.Equal(second.Id, state.FindLastUsedGroup()!.Id);
+
+        state = GroupReducer.Reduce(state, new WindowActivated(WinA)).State;
+        Assert.Equal(first.Id, state.FindLastUsedGroup()!.Id);
+        state = GroupReducer.Reduce(state, new WindowActivated(new WindowIdentity(0x999, 1, 1))).State; // A window without a group.
+        Assert.Equal(first.Id, state.FindLastUsedGroup()!.Id);
+        state = GroupReducer.Reduce(state, new SwitchTabRequested(second.Id, winD)).State;
+        Assert.Equal(second.Id, state.FindLastUsedGroup()!.Id);
+        state = GroupReducer.Reduce(state, new UngroupGroupRequested(second.Id)).State;
+        Assert.Equal(first.Id, state.FindLastUsedGroup()!.Id);
+    }
+
+    [Fact]
     public void ReorderTabRequested_ReordersMembersAndEmitsJournalAndStripUpdate()
     {
         AppState state = CreateThreeTabGroup();

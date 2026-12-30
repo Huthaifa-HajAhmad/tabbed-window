@@ -41,7 +41,7 @@ public sealed record HotkeyConfig(
 
 /// <summary>
 /// Versioned user settings stored in %LOCALAPPDATA%\TabbedWindow\settings.json.
-/// Defaults match the locked Phase 0/1/2 decisions.
+/// Defaults match the project owner's decisions.
 /// </summary>
 public sealed record AppSettings(
     int Version,
@@ -51,31 +51,33 @@ public sealed record AppSettings(
     GroupingModifier GroupingModifier,
     IReadOnlyList<string> ExcludedProcesses,
     HotkeyConfig Hotkeys,
-    TabStripStyle TabStyle = TabStripStyle.Pill,
+    TabStripStyle TabStyle = TabStripStyle.Connected,
     int TintOpacityPercent = 75,
     string? AccentColorHex = null,
     bool HoverPreviewsEnabled = true,
     bool AutoGroupingEnabled = false,
     IReadOnlyList<AutoGroupingRule>? AutoGroupingRules = null,
-    UpdateCheckPolicy UpdatePolicy = UpdateCheckPolicy.Manual)
+    UpdateCheckPolicy UpdatePolicy = UpdateCheckPolicy.Manual,
+    TabLook? Look = null)
 {
     public const int CurrentVersion = 2;
 
     public static AppSettings Default { get; } = new(
         Version: CurrentVersion,
         InactiveMode: InactiveWindowMode.AlwaysMinimized,
-        BackdropTier: BackdropTier.SystemTransient,
+        BackdropTier: BackdropTier.SolidThemed,
         StripGapDips: 0,
         GroupingModifier: GroupingModifier.Ctrl,
         ExcludedProcesses: ProcessExclusionMatcher.DefaultExcludedProcesses,
         Hotkeys: HotkeyConfig.Default,
-        TabStyle: TabStripStyle.Pill,
+        TabStyle: TabStripStyle.Connected,
         TintOpacityPercent: 75,
         AccentColorHex: null,
         HoverPreviewsEnabled: true,
         AutoGroupingEnabled: false,
         AutoGroupingRules: [],
-        UpdatePolicy: UpdateCheckPolicy.Manual);
+        UpdatePolicy: UpdateCheckPolicy.Manual,
+        Look: new TabLook());
 }
 
 public sealed record SettingsValidationResult(AppSettings Settings, IReadOnlyList<string> Warnings);
@@ -117,7 +119,8 @@ public static class AppSettingsValidator
 
         AppSettings clean = new(
             AppSettings.CurrentVersion, mode, tier, gap, modifier, excluded, hotkeys,
-            tabStyle, tintOpacity, accentHex, raw.HoverPreviewsEnabled, raw.AutoGroupingEnabled, rules, updatePolicy);
+            tabStyle, tintOpacity, accentHex, raw.HoverPreviewsEnabled, raw.AutoGroupingEnabled, rules, updatePolicy,
+            TabLookValidator.Validate(raw.Look, warnings));
         return new SettingsValidationResult(clean, warnings);
     }
 
@@ -138,8 +141,8 @@ public static class AppSettingsValidator
     private static BackdropTier ValidateBackdropTier(BackdropTier value, List<string> warnings)
     {
         if (Enum.IsDefined(value)) { return value; }
-        warnings.Add($"Invalid backdropTier '{value}'; fell back to SystemTransient (Live Glass).");
-        return BackdropTier.SystemTransient;
+        warnings.Add($"Invalid backdropTier '{value}'; fell back to SolidThemed.");
+        return BackdropTier.SolidThemed;
     }
 
     private static int ValidateStripGap(int value, List<string> warnings)
@@ -214,8 +217,8 @@ public static class AppSettingsValidator
     private static TabStripStyle ValidateTabStyle(TabStripStyle value, List<string> warnings)
     {
         if (Enum.IsDefined(value)) { return value; }
-        warnings.Add($"Invalid tabStyle '{value}'; fell back to Pill.");
-        return TabStripStyle.Pill;
+        warnings.Add($"Invalid tabStyle '{value}'; fell back to Connected.");
+        return TabStripStyle.Connected;
     }
 
     private static int ValidateTintOpacity(int value, List<string> warnings)

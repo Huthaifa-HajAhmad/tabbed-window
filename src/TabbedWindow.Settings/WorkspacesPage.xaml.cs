@@ -1,117 +1,88 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Navigation;
 using TabbedWindow.Core;
 
 namespace TabbedWindow.Settings;
 
-public sealed partial class WorkspacesPage : Page
+public sealed partial class WorkspacesPage : ControllerPage
 {
-    private SettingsController? _controller;
-    private WorkspaceRestorePlan? _activePlan;
     private readonly Dictionary<int, CheckBox> _launchCheckboxes = [];
+    private WorkspaceRestorePlan? _activePlan;
 
     public WorkspacesPage() => InitializeComponent();
 
-    protected override void OnNavigatedTo(NavigationEventArgs e)
+    protected override void ShowState()
     {
-        base.OnNavigatedTo(e);
-        _controller = e.Parameter as SettingsController;
-        if (_controller is null) { return; }
-        _controller.StateChanged += SyncFromController;
-        SyncFromController();
+        IReadOnlyList<WorkspaceDefinition> saved = Controller.Workspaces.Workspaces;
+        EmptyCard.Visibility = saved.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SaveButton.IsEnabled = Controller.IsConnected;
+        WorkspacesPanel.Children.Clear();
+        foreach (WorkspaceDefinition workspace in saved) { WorkspacesPanel.Children.Add(CreateRow(workspace)); }
     }
 
-    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    private SettingRow CreateRow(WorkspaceDefinition workspace)
     {
-        base.OnNavigatedFrom(e);
-        if (_controller is not null) { _controller.StateChanged -= SyncFromController; }
-    }
-
-    private void SyncFromController()
-    {
-        if (!DispatcherQueue.HasThreadAccess) { _ = DispatcherQueue.TryEnqueue(SyncFromController); return; }
-        if (_controller is null) { return; }
-        WorkspacesList.Items.Clear();
-        foreach (WorkspaceDefinition ws in _controller.Workspaces.Workspaces)
+        Button open = new() { Content = "Open…", IsEnabled = Controller.IsConnected };
+        AutomationProperties.SetName(open, $"Open workspace {workspace.Name}");
+        open.Click += async (_, _) => await ShowRestorePlanAsync(workspace.Id);
+        Button delete = new() { Content = "Delete" };
+        AutomationProperties.SetName(delete, $"Delete workspace {workspace.Name}");
+        delete.Click += async (_, _) => await Controller.DeleteWorkspaceAsync(workspace.Id);
+        return new SettingRow
         {
-            Grid row = new() { Padding = new Thickness(0, 6, 0, 6), ColumnSpacing = 8 };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Header = workspace.Name,
+            Description = Plural.Of(workspace.Entries.Count, "tab"),
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { open, delete } }
+        };
+    }
 
-            TextBlock title = new() { Text = $"{ws.Name} ({ws.Entries.Count} tabs)", VerticalAlignment = VerticalAlignment.Center };
-            Button previewBtn = new() { Content = "Preview Restore", Tag = ws.Id };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(previewBtn, $"Preview restore for workspace {ws.Name}");
-            previewBtn.Click += OnPreviewClick;
-            Button deleteBtn = new() { Content = "Delete", Tag = ws.Id };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(deleteBtn, $"Delete workspace {ws.Name}");
-            deleteBtn.Click += OnDeleteClick;
+    private async Task ShowRestorePlanAsync(Guid workspaceId)
+    {
+        if (await Controller.PreviewWorkspaceRestoreAsync(workspaceId) is not { } plan) { return; }
+        _activePlan = plan;
+        _launchCheckboxes.Clear();
+        PreviewEntriesPanel.Children.Clear();
+        PreviewHeading.Text = $"Open “{plan.WorkspaceName}”";
+        foreach (WorkspaceRestoreEntryPlan entry in plan.Entries) { PreviewEntriesPanel.Children.Add(CreatePlanEntry(entry)); }
+        PreviewCard.Visibility = Visibility.Visible;
+        PreviewCard.StartBringIntoView();
+    }
 
-            Grid.SetColumn(previewBtn, 1);
-            Grid.SetColumn(deleteBtn, 2);
-            row.Children.Add(title);
-            row.Children.Add(previewBtn);
-            row.Children.Add(deleteBtn);
-            WorkspacesList.Items.Add(row);
+    private FrameworkElement CreatePlanEntry(WorkspaceRestoreEntryPlan plan)
+    {
+        string title = plan.Entry.CustomTitle ?? plan.Entry.TitleHint ?? plan.Entry.ProcessName;
+        if (plan.Status == WorkspaceRestoreEntryStatus.MissingLaunchable)
+        {
+            CheckBox launch = new() { Content = $"Start {title} ({plan.Entry.ProcessName})", IsChecked = plan.DefaultCheckedToLaunch };
+            _launchCheckboxes[plan.EntryIndex] = launch;
+            return launch;
         }
+
+        string text = plan.Status == WorkspaceRestoreEntryStatus.MatchedOpen ? $"Already open: {title}" : $"Not available: {title}. {plan.Reason}";
+        return new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap };
     }
 
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
-        if (_controller is null) { return; }
-        await _controller.SaveActiveWorkspaceAsync(WorkspaceNameBox.Text);
-        WorkspaceNameBox.Text = string.Empty;
-    }
-
-    private async void OnPreviewClick(object sender, RoutedEventArgs e)
-    {
-        if (_controller is null || (sender as Button)?.Tag is not Guid id) { return; }
-        WorkspaceRestorePlan? plan = await _controller.PreviewWorkspaceRestoreAsync(id);
-        if (plan is null) { return; }
-        _activePlan = plan;
-        _launchCheckboxes.Clear();
-        PreviewEntriesPanel.Children.Clear();
-        PreviewHeading.Text = $"Restore Preview — {plan.WorkspaceName}";
-
-        foreach (WorkspaceRestoreEntryPlan ep in plan.Entries)
-        {
-            string title = ep.Entry.CustomTitle ?? ep.Entry.TitleHint ?? ep.Entry.ProcessName;
-            string detail = $"{title} ({ep.Entry.ProcessName}) — {ep.Reason}";
-            if (ep.Status == WorkspaceRestoreEntryStatus.MissingLaunchable)
-            {
-                CheckBox cb = new() { Content = $"Launch: {detail}", IsChecked = ep.DefaultCheckedToLaunch };
-                _launchCheckboxes[ep.EntryIndex] = cb;
-                PreviewEntriesPanel.Children.Add(cb);
-            }
-            else
-            {
-                string prefix = ep.Status == WorkspaceRestoreEntryStatus.MatchedOpen ? "Matched:" : "Skipped:";
-                PreviewEntriesPanel.Children.Add(new TextBlock { Text = $"{prefix} {detail}" });
-            }
-        }
-
-        PreviewCard.Visibility = Visibility.Visible;
+        await Controller.SaveActiveWorkspaceAsync(WorkspaceNameBox.Text);
+        if (Controller.LastError is null) { WorkspaceNameBox.Text = string.Empty; }
     }
 
     private async void OnConfirmRestoreClick(object sender, RoutedEventArgs e)
     {
-        if (_controller is null || _activePlan is null) { return; }
+        if (_activePlan is null) { return; }
         List<int> selected = [.. _launchCheckboxes.Where(kv => kv.Value.IsChecked == true).Select(kv => kv.Key)];
-        await _controller.RestoreWorkspaceAsync(_activePlan.WorkspaceId, selected);
-        PreviewCard.Visibility = Visibility.Collapsed;
-        _activePlan = null;
+        Guid workspaceId = _activePlan.WorkspaceId;
+        ClosePreview();
+        await Controller.RestoreWorkspaceAsync(workspaceId, selected);
     }
 
-    private void OnCancelPreviewClick(object sender, RoutedEventArgs e)
+    private void OnCancelPreviewClick(object sender, RoutedEventArgs e) => ClosePreview();
+
+    private void ClosePreview()
     {
         PreviewCard.Visibility = Visibility.Collapsed;
         _activePlan = null;
-    }
-
-    private async void OnDeleteClick(object sender, RoutedEventArgs e)
-    {
-        if (_controller is null || (sender as Button)?.Tag is not Guid id) { return; }
-        await _controller.DeleteWorkspaceAsync(id);
     }
 }

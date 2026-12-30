@@ -1,3 +1,4 @@
+using TabbedWindow.Core;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
@@ -142,7 +143,7 @@ public sealed unsafe class SystemTrayHost : IDisposable
 
     private static string FormatTooltip(TrayMenuSnapshot snap)
     {
-        string state = snap.IsPaused ? "Paused" : $"{snap.GroupCount} {(snap.GroupCount == 1 ? "group" : "groups")}";
+        string state = snap.IsPaused ? "Paused" : Plural.Of(snap.GroupCount, "group");
         return snap.Warnings.Count > 0 ? $"Tabbed Window ({state}, warning)" : $"Tabbed Window ({state})";
     }
 
@@ -153,23 +154,23 @@ public sealed unsafe class SystemTrayHost : IDisposable
         if (menu == 0) { return; }
         try
         {
-            string status = snap.IsPaused ? "Paused — new grouping disabled" : $"{snap.GroupCount} {(snap.GroupCount == 1 ? "group" : "groups")} active";
+            string status = snap.IsPaused ? "Grouping is paused" : snap.GroupCount == 0 ? "No groups yet" : $"{Plural.Of(snap.GroupCount, "group")} open";
             _ = AppendMenuW(menu, MfString | MfGrayed, 0, status);
             for (int i = 0; i < Math.Min(snap.Warnings.Count, 2); i++)
             {
                 _ = AppendMenuW(menu, MfString | MfGrayed, 0, "⚠ " + snap.Warnings[i]);
             }
             _ = AppendMenuW(menu, MfSeparator, 0, null);
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.CommandPalette, "Command palette…");
-            _ = AppendMenuW(menu, MfString | (snap.IsPaused ? MfGrayed : 0u), (nuint)TrayCommand.GroupWith, "Group with…");
-            _ = AppendMenuW(menu, MfString | (snap.GroupCount == 0 ? MfGrayed : 0u), (nuint)TrayCommand.SaveWorkspace, "Save active group as workspace…");
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.TogglePause, snap.IsPaused ? "Resume new grouping" : "Pause new grouping");
-            _ = AppendMenuW(menu, MfString | (snap.GroupCount == 0 ? MfGrayed : 0u), (nuint)TrayCommand.UngroupAll, "Ungroup all");
+            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.CommandPalette, "Search tabs and commands…");
+            _ = AppendMenuW(menu, MfString | (snap.IsPaused ? MfGrayed : 0u), (nuint)TrayCommand.GroupWith, "Group this window with…");
+            _ = AppendMenuW(menu, MfString | (snap.GroupCount == 0 ? MfGrayed : 0u), (nuint)TrayCommand.SaveWorkspace, "Save tabs as a workspace…");
+            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.TogglePause, snap.IsPaused ? "Resume grouping" : "Pause grouping");
+            _ = AppendMenuW(menu, MfString | (snap.GroupCount == 0 ? MfGrayed : 0u), (nuint)TrayCommand.UngroupAll, "Ungroup all windows");
             _ = AppendMenuW(menu, MfSeparator, 0, null);
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettings, "Settings…");
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettingsJson, "Open settings.json");
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.ReloadSettings, "Reload settings");
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.ExportDiagnostics, "Export diagnostics bundle…");
+            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettings, "Settings");
+            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettingsJson, "Open the settings file");
+            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.ReloadSettings, "Reload the settings file");
+            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.ExportDiagnostics, "Save a problem report…");
             _ = AppendMenuW(menu, MfSeparator, 0, null);
             _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.Exit, "Exit");
 

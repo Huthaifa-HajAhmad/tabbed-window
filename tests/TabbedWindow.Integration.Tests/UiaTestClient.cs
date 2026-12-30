@@ -72,6 +72,61 @@ internal static unsafe class UiaTestClient
         }
     }
 
+    /// <summary>Finds a switch by its automation ID anywhere in the window and changes it. Returns false if it is not there.</summary>
+    public static bool ToggleSwitch(nint windowHwnd, string automationId)
+    {
+        bool mustUninit = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED).Succeeded;
+        IUIAutomation* uia = null;
+        IUIAutomationElement* root = null;
+        IUIAutomationCondition* all = null;
+        IUIAutomationElementArray* elements = null;
+        try
+        {
+            Guid clsid = typeof(CUIAutomation).GUID;
+            Guid iid = typeof(IUIAutomation).GUID;
+            PInvoke.CoCreateInstance(&clsid, null, CLSCTX.CLSCTX_INPROC_SERVER, &iid, (void**)&uia).ThrowOnFailure();
+            root = uia->ElementFromHandle((HWND)windowHwnd);
+            all = uia->CreateTrueCondition();
+            elements = root->FindAll(TreeScope.TreeScope_Descendants, all);
+            for (int i = 0; i < elements->Length; i++)
+            {
+                if (TryToggle(elements->GetElement(i), automationId)) { return true; }
+            }
+
+            return false;
+        }
+        finally
+        {
+            if (elements is not null) { elements->Release(); }
+            if (all is not null) { all->Release(); }
+            if (root is not null) { root->Release(); }
+            if (uia is not null) { uia->Release(); }
+            if (mustUninit) { PInvoke.CoUninitialize(); }
+        }
+    }
+
+    private static bool TryToggle(IUIAutomationElement* element, string automationId)
+    {
+        IUnknown* rawPattern = null;
+        IUIAutomationTogglePattern* pattern = null;
+        try
+        {
+            if (ReadBstr(element->CurrentAutomationId) != automationId) { return false; }
+            rawPattern = element->GetCurrentPattern(UIA_PATTERN_ID.UIA_TogglePatternId);
+            if (rawPattern is null) { return false; }
+            Marshal.ThrowExceptionForHR(Marshal.QueryInterface((nint)rawPattern, typeof(IUIAutomationTogglePattern).GUID, out nint ptr));
+            pattern = (IUIAutomationTogglePattern*)ptr;
+            pattern->Toggle();
+            return true;
+        }
+        finally
+        {
+            if (pattern is not null) { pattern->Release(); }
+            if (rawPattern is not null) { rawPattern->Release(); }
+            element->Release();
+        }
+    }
+
     private static bool TryInvokeOverflowViaNavigation(IUIAutomationElement* root, IUIAutomation* uia)
     {
         IUIAutomationTreeWalker* walker = uia->RawViewWalker;
