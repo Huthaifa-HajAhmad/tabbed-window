@@ -1,6 +1,8 @@
 param(
     [string]$Version = "1.0.0",
     [string]$RepositorySlug = "Huthaifa-HajAhmad/tabbed-window",
+    # The exact name on the signing certificate. Without it, the app opens the download page and installs nothing.
+    [string]$TrustedPublisher = $env:TW_TRUSTED_PUBLISHER,
     [switch]$SkipTests,
     [switch]$Sign,
     [switch]$RequireSigning,
@@ -91,6 +93,9 @@ function Invoke-SmokeTest {
 }
 
 Push-Location $repoRoot
+# MSBuild also reads properties from environment variables. On its command line, a comma in the name would split it.
+$previousPublisher = $env:TrustedPublisher
+$env:TrustedPublisher = $TrustedPublisher
 try {
     Ensure-VsWhereOnPath
     if (Test-Path $releaseRoot) { Remove-Item $releaseRoot -Recurse -Force }
@@ -128,6 +133,10 @@ try {
     Copy-Item (Join-Path $agentOut "*") $stageDir -Recurse -Force
     Get-ChildItem $stageDir -Filter "*.pdb" -Recurse | ForEach-Object {
         Move-Item $_.FullName (Join-Path $symbolsDir $_.Name) -Force
+    }
+
+    if (($Sign -or $RequireSigning) -and [string]::IsNullOrWhiteSpace($TrustedPublisher)) {
+        Write-Warning "Signed build without -TrustedPublisher: the app will open the download page instead of installing updates."
     }
 
     if ($Sign -or $RequireSigning) {
@@ -204,5 +213,6 @@ try {
     Write-Output "Release artifacts generated under: $releaseRoot"
     Get-ChildItem $releaseRoot -File | Select-Object Name,Length | Format-Table -AutoSize
 } finally {
+    $env:TrustedPublisher = $previousPublisher
     Pop-Location
 }

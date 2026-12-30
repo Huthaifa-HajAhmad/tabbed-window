@@ -22,6 +22,7 @@ internal sealed class AgentIpcHandler
     private readonly Func<bool, string> _exportDiagnostics;
     private readonly StartupRegistration _startup;
     private readonly Func<CancellationToken, Task<UpdateCheckResult>> _checkUpdates;
+    private readonly Func<long, IReadOnlyList<ActivityEntry>> _readActivity;
 
     public int HandledCount { get; private set; }
 
@@ -36,7 +37,8 @@ internal sealed class AgentIpcHandler
         Action<Guid> disableRule,
         Func<bool, string>? exportDiagnostics = null,
         StartupRegistration? startup = null,
-        Func<CancellationToken, Task<UpdateCheckResult>>? checkUpdates = null)
+        Func<CancellationToken, Task<UpdateCheckResult>>? checkUpdates = null,
+        Func<long, IReadOnlyList<ActivityEntry>>? readActivity = null)
     {
         _wakeUiThread = wakeUiThread;
         _host = host;
@@ -49,6 +51,7 @@ internal sealed class AgentIpcHandler
         _exportDiagnostics = exportDiagnostics ?? (_ => string.Empty);
         _startup = startup ?? new StartupRegistration();
         _checkUpdates = checkUpdates ?? AgentReleaseBridge.CheckForUpdatesAsync;
+        _readActivity = readActivity ?? (_ => []);
     }
 
     public Task<IpcResponse> HandleAsync(IpcRequest request, CancellationToken ct)
@@ -111,6 +114,7 @@ internal sealed class AgentIpcHandler
         IpcActions.DisableAutoGroupRule => HandleDisableRule(req.TargetId),
         IpcActions.ExportDiagnostics => HandleExportDiagnostics(req.Flag ?? false),
         IpcActions.GetStartupState => new IpcResponse(true, StartupEnabled: _startup.IsEnabled()),
+        IpcActions.GetActivity => new IpcResponse(true, Activity: _readActivity(req.AfterId ?? 0)),
         IpcActions.SetStartupState => HandleSetStartup(req.Flag ?? false),
         _ => new IpcResponse(false, $"Unsupported IPC action '{req.Action}'.")
     };

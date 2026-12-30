@@ -8,15 +8,12 @@ namespace TabbedWindow.Strip;
 internal readonly record struct StripPaintState(
     StripMetrics Metrics,
     OverflowLayoutResult Overflow,
-    int HoveredTab,
-    bool HoveredClose,
-    bool HoveredOverflow,
+    StripHitResult Hover,
     int? InsertIndex,
     string? Notice);
 
 /// <summary>
-/// Paints the strip outline, app icons, titles, accent marks, separators, close and overflow
-/// buttons, the insertion marker and short notices. Tab backgrounds are separate visuals,
+/// Paints the strip outline, app icons, titles, accent marks, separators, buttons, the insertion marker and short notices. Tab backgrounds are separate visuals,
 /// see <see cref="StripPillVisuals"/>.
 /// </summary>
 internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : IDisposable
@@ -24,20 +21,14 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
     private const string CloseGlyph = "\uE8BB";
     private const string WindowGlyph = "\uE737";
     private const string ChevronDownGlyph = "\uE70D";
-
-    private struct PaintBrushes
-    {
-        public ID2D1SolidColorBrush* Text, Muted, Warn, CloseHover, Accent, Divider, Outline, FloatingTab;
-        public readonly bool IsComplete => Text is not null && Muted is not null && Warn is not null
-            && CloseHover is not null && Accent is not null && Divider is not null && Outline is not null && FloatingTab is not null;
-    }
+    private const string AddGlyph = "\uE710";
 
     private readonly StripTextFormats _formats = new(dwriteFactory);
 
     public void DrawStrip(ID2D1DeviceContext* ctx, TabStripViewModel model, StripTheme theme, StripIconCache icons, StripPaintState state)
     {
         if (!_formats.Ensure(state.Metrics)) { return; }
-        PaintBrushes brushes = CreateBrushes(ctx, theme);
+        StripBrushes brushes = StripBrushes.Create(ctx, theme);
         try
         {
             if (!brushes.IsComplete) { return; }
@@ -49,12 +40,12 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
             DrawUnpinnedTabs(ctx, model, theme, icons, state, brushes);
             DrawOverlays(ctx, theme, state, brushes);
         }
-        finally { ReleaseBrushes(brushes); }
+        finally { brushes.Release(); }
     }
 
     public void Dispose() => _formats.Dispose();
 
-    private static void DrawOutline(ID2D1DeviceContext* ctx, StripMetrics m, PaintBrushes b)
+    private static void DrawOutline(ID2D1DeviceContext* ctx, StripMetrics m, StripBrushes b)
     {
         // The strip outline continues below the surface when the strip touches its window, so no line separates them.
         float hiddenHeight = m.HasGap ? 0f : m.StripRadius + 2f;
@@ -63,18 +54,19 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
     }
 
     // The active tab already has its own background visual below this drawing.
-    private static void DrawFloatingTabs(ID2D1DeviceContext* ctx, TabStripViewModel model, StripPaintState state, PaintBrushes b)
+    private static void DrawFloatingTabs(ID2D1DeviceContext* ctx, TabStripViewModel model, StripPaintState state, StripBrushes b)
     {
         for (int i = 0; i < model.Items.Count; i++)
         {
             PixelRect tab = StripLayout.GetVisibleTabRectPixels(i, state.Overflow, state.Metrics);
-            if (!model.Items[i].IsActive && !tab.IsEmpty) { DrawCard(ctx, tab, state.HoveredTab == i, state.Metrics, b); }
+            if (!model.Items[i].IsActive && !tab.IsEmpty) { DrawCard(ctx, tab, state.Hover.TabIndex == i, state.Metrics, b); }
         }
 
         if (state.Overflow.ShowOverflowButton) { DrawCard(ctx, StripLayout.GetOverflowButtonRectPixels(state.Overflow, state.Metrics), false, state.Metrics, b); }
+        if (state.Metrics.ShowsAddButton) { DrawCard(ctx, StripLayout.GetAddButtonRectPixels(state.Overflow, state.Metrics), false, state.Metrics, b); }
     }
 
-    private static void DrawCard(ID2D1DeviceContext* ctx, PixelRect rect, bool isHovered, StripMetrics m, PaintBrushes b)
+    private static void DrawCard(ID2D1DeviceContext* ctx, PixelRect rect, bool isHovered, StripMetrics m, StripBrushes b)
     {
         D2D_RECT_F edge = new() { left = rect.Left + 0.5f, top = rect.Top + 0.5f, right = rect.Right - 0.5f, bottom = rect.Bottom - 0.5f };
         D2D1_ROUNDED_RECT card = Rounded(edge, m.TabRadius);
@@ -83,7 +75,7 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
         ctx->DrawRoundedRectangle(&card, (ID2D1Brush*)b.Outline, 1f, null);
     }
 
-    private void DrawPinnedTabs(ID2D1DeviceContext* ctx, TabStripViewModel model, StripTheme theme, StripIconCache icons, StripPaintState state, PaintBrushes b)
+    private void DrawPinnedTabs(ID2D1DeviceContext* ctx, TabStripViewModel model, StripTheme theme, StripIconCache icons, StripPaintState state, StripBrushes b)
     {
         for (int i = 0; i < state.Overflow.PinnedVisibleCount && i < model.Items.Count; i++)
         {
@@ -91,26 +83,26 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
             PixelRect tab = StripLayout.GetVisibleTabRectPixels(i, state.Overflow, state.Metrics);
             float size = state.Metrics.IconSize;
             D2D_RECT_F iconRect = IconRect(tab.Left + ((tab.Width - size) * 0.5f), tab, size);
-            DrawIcon(ctx, item, icons, iconRect, TextBrush(item, state.HoveredTab == i, theme, b), b, state.Metrics.Scale);
+            DrawIcon(ctx, item, icons, iconRect, TextBrush(item, state.Hover.TabIndex == i, theme, b), b, state.Metrics.Scale);
             DrawTabAccentBar(ctx, item, theme, tab, isPinned: true, state.Metrics.Scale);
         }
     }
 
-    private static void DrawPinnedDivider(ID2D1DeviceContext* ctx, StripPaintState state, PaintBrushes b)
+    private static void DrawPinnedDivider(ID2D1DeviceContext* ctx, StripPaintState state, StripBrushes b)
     {
         if (StripLayout.GetPinnedDividerXPixels(state.Overflow, state.Metrics) is { } x) { DrawSeparator(ctx, x, state.Metrics, b); }
     }
 
-    private void DrawUnpinnedTabs(ID2D1DeviceContext* ctx, TabStripViewModel model, StripTheme theme, StripIconCache icons, StripPaintState state, PaintBrushes b)
+    private void DrawUnpinnedTabs(ID2D1DeviceContext* ctx, TabStripViewModel model, StripTheme theme, StripIconCache icons, StripPaintState state, StripBrushes b)
     {
         for (int slot = 0; slot < state.Overflow.VisibleCount; slot++)
         {
             int index = state.Overflow.VisibleStart + slot;
             if (index < 0 || index >= model.Items.Count) { continue; }
             PixelRect tab = StripLayout.GetVisibleTabRectPixels(index, state.Overflow, state.Metrics);
-            DrawSingleTab(ctx, model.Items[index], theme, icons, tab, state, state.HoveredTab == index, b);
+            DrawSingleTab(ctx, model.Items[index], theme, icons, tab, state, state.Hover.TabIndex == index, b);
             bool isLast = slot == state.Overflow.VisibleCount - 1;
-            if (!isLast && state.Metrics.Style != TabStripStyle.Floating && NeedsSeparator(model, index, state.HoveredTab)) { DrawSeparator(ctx, tab.Right + (state.Metrics.Gap * 0.5f), state.Metrics, b); }
+            if (!isLast && state.Metrics.Style != TabStripStyle.Floating && NeedsSeparator(model, index, state.Hover.TabIndex)) { DrawSeparator(ctx, tab.Right + (state.Metrics.Gap * 0.5f), state.Metrics, b); }
         }
     }
 
@@ -120,7 +112,7 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
         && !model.Items[left].IsActive && !model.Items[left + 1].IsActive
         && hoveredTab != left && hoveredTab != left + 1;
 
-    private static void DrawSeparator(ID2D1DeviceContext* ctx, float x, StripMetrics m, PaintBrushes b)
+    private static void DrawSeparator(ID2D1DeviceContext* ctx, float x, StripMetrics m, StripBrushes b)
     {
         float inset = m.HeightPx * 0.3f;
         D2D_RECT_F bar = new() { left = x - (0.5f * m.Scale), top = inset, right = x + (0.5f * m.Scale), bottom = m.HeightPx - inset };
@@ -129,7 +121,7 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
 
     private void DrawSingleTab(
         ID2D1DeviceContext* ctx, TabStripItem item, StripTheme theme, StripIconCache icons,
-        PixelRect tab, StripPaintState state, bool isHovered, PaintBrushes b)
+        PixelRect tab, StripPaintState state, bool isHovered, StripBrushes b)
     {
         StripMetrics m = state.Metrics;
         DrawTabAccentBar(ctx, item, theme, tab, isPinned: false, m.Scale);
@@ -150,7 +142,7 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
 
         D2D_RECT_F layout = new() { left = textLeft, top = tab.Top, right = Math.Max(textLeft, textRight), bottom = tab.Bottom };
         DrawString(ctx, string.IsNullOrWhiteSpace(item.Title) ? "Window" : item.Title, item.IsActive ? _formats.ActiveTitle : _formats.Title, layout, foreground);
-        if (showClose) { DrawCloseButton(ctx, close, isHovered && state.HoveredClose, foreground, b, m.Scale); }
+        if (showClose) { DrawCloseButton(ctx, close, isHovered && state.Hover.IsCloseButton, foreground, b, m.Scale); }
     }
 
     private static bool ShowsCloseButton(CloseButtonVisibility setting, bool isActive, bool isHovered) => setting switch
@@ -160,7 +152,7 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
         _ => isActive || isHovered
     };
 
-    private static float DrawRuleDot(ID2D1DeviceContext* ctx, PixelRect tab, float right, PaintBrushes b, float scale)
+    private static float DrawRuleDot(ID2D1DeviceContext* ctx, PixelRect tab, float right, StripBrushes b, float scale)
     {
         D2D1_ELLIPSE dot = new() { point = new() { x = right - (5f * scale), y = tab.Top + (tab.Height * 0.5f) }, radiusX = 2.5f * scale, radiusY = 2.5f * scale };
         ctx->FillEllipse(&dot, (ID2D1Brush*)b.Accent);
@@ -180,7 +172,7 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
         brush->Release();
     }
 
-    private void DrawIcon(ID2D1DeviceContext* ctx, TabStripItem item, StripIconCache icons, D2D_RECT_F rect, ID2D1Brush* foreground, PaintBrushes b, float scale)
+    private void DrawIcon(ID2D1DeviceContext* ctx, TabStripItem item, StripIconCache icons, D2D_RECT_F rect, ID2D1Brush* foreground, StripBrushes b, float scale)
     {
         ID2D1Bitmap* bitmap = icons.GetBitmap(ctx, item.IconKey);
         if (bitmap is not null) { ctx->DrawBitmap(bitmap, &rect, 1f, D2D1_BITMAP_INTERPOLATION_MODE.D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, null); }
@@ -191,10 +183,11 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
         ctx->FillEllipse(&dot, (ID2D1Brush*)b.Warn);
     }
 
-    private void DrawOverlays(ID2D1DeviceContext* ctx, StripTheme theme, StripPaintState state, PaintBrushes b)
+    private void DrawOverlays(ID2D1DeviceContext* ctx, StripTheme theme, StripPaintState state, StripBrushes b)
     {
         StripMetrics m = state.Metrics;
         if (state.Overflow.ShowOverflowButton) { DrawOverflowButton(ctx, StripLayout.GetOverflowButtonRectPixels(state.Overflow, m), state, b); }
+        if (m.ShowsAddButton) { DrawAddButton(ctx, StripLayout.GetAddButtonRectPixels(state.Overflow, m), state, b); }
         if (state.InsertIndex is { } index)
         {
             float x = StripLayout.GetInsertLineXPixels(index, state.Overflow, m);
@@ -205,22 +198,31 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
         if (!string.IsNullOrEmpty(state.Notice)) { DrawNotice(ctx, theme, state.Notice, m); }
     }
 
-    private void DrawCloseButton(ID2D1DeviceContext* ctx, PixelRect close, bool isHot, ID2D1Brush* foreground, PaintBrushes b, float scale)
+    private void DrawCloseButton(ID2D1DeviceContext* ctx, PixelRect close, bool isHot, ID2D1Brush* foreground, StripBrushes b, float scale)
     {
         D2D1_ROUNDED_RECT box = Rounded(ToRectF(close), 4f * scale);
         if (isHot) { ctx->FillRoundedRectangle(&box, (ID2D1Brush*)b.CloseHover); }
         DrawString(ctx, CloseGlyph, _formats.Icon, box.rect, isHot ? (ID2D1Brush*)b.Text : foreground);
     }
 
-    private void DrawOverflowButton(ID2D1DeviceContext* ctx, PixelRect button, StripPaintState state, PaintBrushes b)
+    private static (D2D_RECT_F Box, nint Foreground) DrawButtonBox(ID2D1DeviceContext* ctx, PixelRect button, bool isHot, StripMetrics m, StripBrushes b)
     {
-        D2D1_ROUNDED_RECT box = Rounded(ToRectF(button), 4f * state.Metrics.Scale);
-        if (state.HoveredOverflow) { ctx->FillRoundedRectangle(&box, (ID2D1Brush*)b.CloseHover); }
-        ID2D1Brush* foreground = state.HoveredOverflow ? (ID2D1Brush*)b.Text : (ID2D1Brush*)b.Muted;
-        D2D_RECT_F count = box.rect with { bottom = button.Top + (button.Height * 0.58f) };
-        D2D_RECT_F chevron = box.rect with { top = button.Top + (button.Height * 0.46f) };
-        DrawString(ctx, $"+{state.Overflow.HiddenCount}", _formats.Badge, count, foreground);
-        DrawString(ctx, ChevronDownGlyph, _formats.Icon, chevron, foreground);
+        D2D1_ROUNDED_RECT box = Rounded(ToRectF(button), 4f * m.Scale);
+        if (isHot) { ctx->FillRoundedRectangle(&box, (ID2D1Brush*)b.CloseHover); }
+        return (box.rect, isHot ? (nint)b.Text : (nint)b.Muted);
+    }
+
+    private void DrawAddButton(ID2D1DeviceContext* ctx, PixelRect button, StripPaintState state, StripBrushes b)
+    {
+        (D2D_RECT_F box, nint foreground) = DrawButtonBox(ctx, button, state.Hover.IsAddButton, state.Metrics, b);
+        DrawString(ctx, AddGlyph, _formats.Icon, box, (ID2D1Brush*)foreground);
+    }
+
+    private void DrawOverflowButton(ID2D1DeviceContext* ctx, PixelRect button, StripPaintState state, StripBrushes b)
+    {
+        (D2D_RECT_F box, nint foreground) = DrawButtonBox(ctx, button, state.Hover.IsOverflowButton, state.Metrics, b);
+        DrawString(ctx, $"+{state.Overflow.HiddenCount}", _formats.Badge, box with { bottom = button.Top + (button.Height * 0.58f) }, (ID2D1Brush*)foreground);
+        DrawString(ctx, ChevronDownGlyph, _formats.Icon, box with { top = button.Top + (button.Height * 0.46f) }, (ID2D1Brush*)foreground);
     }
 
     private void DrawNotice(ID2D1DeviceContext* ctx, StripTheme theme, string text, StripMetrics m)
@@ -243,7 +245,7 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
     }
 
     // High Contrast paints the hovered tab with the system highlight color, so its text must change too.
-    private static ID2D1Brush* TextBrush(TabStripItem item, bool isHovered, StripTheme theme, PaintBrushes b) =>
+    private static ID2D1Brush* TextBrush(TabStripItem item, bool isHovered, StripTheme theme, StripBrushes b) =>
         item.IsActive || (isHovered && theme.IsHighContrast) ? (ID2D1Brush*)b.Text : (ID2D1Brush*)b.Muted;
 
     private static void DrawString(ID2D1DeviceContext* ctx, string text, IDWriteTextFormat* format, D2D_RECT_F rect, ID2D1Brush* brush)
@@ -264,32 +266,4 @@ internal sealed unsafe class StripTabPainter(IDWriteFactory* dwriteFactory) : ID
     private static D2D_RECT_F ToRectF(PixelRect r) => new() { left = r.Left, top = r.Top, right = r.Right, bottom = r.Bottom };
 
     private static D2D1_ROUNDED_RECT Rounded(D2D_RECT_F rect, float radius) => new() { rect = rect, radiusX = radius, radiusY = radius };
-
-    private static PaintBrushes CreateBrushes(ID2D1DeviceContext* ctx, StripTheme theme)
-    {
-        D2D1_COLOR_F text = theme.ActiveText, muted = theme.MutedText, warn = StripTheme.WarningDot, hover = theme.CloseHoverFill;
-        D2D1_COLOR_F accent = theme.AccentColorF, divider = theme.DividerColorF, outline = theme.OutlineColorF, floatingTab = theme.FloatingTabColorF;
-        PaintBrushes b = default;
-        ctx->CreateSolidColorBrush(&text, null, &b.Text);
-        ctx->CreateSolidColorBrush(&muted, null, &b.Muted);
-        ctx->CreateSolidColorBrush(&warn, null, &b.Warn);
-        ctx->CreateSolidColorBrush(&hover, null, &b.CloseHover);
-        ctx->CreateSolidColorBrush(&accent, null, &b.Accent);
-        ctx->CreateSolidColorBrush(&divider, null, &b.Divider);
-        ctx->CreateSolidColorBrush(&outline, null, &b.Outline);
-        ctx->CreateSolidColorBrush(&floatingTab, null, &b.FloatingTab);
-        return b;
-    }
-
-    private static void ReleaseBrushes(PaintBrushes b)
-    {
-        if (b.FloatingTab is not null) { b.FloatingTab->Release(); }
-        if (b.Outline is not null) { b.Outline->Release(); }
-        if (b.Divider is not null) { b.Divider->Release(); }
-        if (b.Accent is not null) { b.Accent->Release(); }
-        if (b.CloseHover is not null) { b.CloseHover->Release(); }
-        if (b.Warn is not null) { b.Warn->Release(); }
-        if (b.Muted is not null) { b.Muted->Release(); }
-        if (b.Text is not null) { b.Text->Release(); }
-    }
 }

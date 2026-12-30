@@ -20,8 +20,16 @@ public enum TabStripStyle
 
 public static class TabStripStyles
 {
+    private const int LowestAlpha = 26; // About 10%. The strip keeps a little of its color, so the user can still see where it is.
+
     /// <summary>Glass and blurred wallpaper are only possible behind a strip that paints its own background.</summary>
-    public static bool HasOwnBackground(this TabStripStyle style) => style is not (TabStripStyle.Blended or TabStripStyle.Floating);
+    public static bool HasOwnBackground(this TabStripStyle style) => style is not TabStripStyle.Floating;
+
+    /// <summary>How much of the strip color covers the glass or the wallpaper: 0 is nothing, 255 is everything.</summary>
+    public static byte GetBackgroundAlpha(TabStripStyle style, BackdropTier tier, int tintPercent) =>
+        tier == BackdropTier.SolidThemed || !style.HasOwnBackground()
+            ? (byte)255
+            : (byte)Math.Round(LowestAlpha + ((255 - LowestAlpha) * tintPercent / 100.0));
 }
 
 /// <summary>

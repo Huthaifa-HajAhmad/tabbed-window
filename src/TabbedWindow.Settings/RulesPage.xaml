@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:TabbedWindow.Settings">
   <ScrollViewer>
-    <StackPanel Style="{StaticResource PageStackStyle}">
+    <local:PageColumn>
       <TextBlock Text="Rules" Style="{StaticResource PageTitleStyle}" />
 
       <TextBlock Text="Automatic grouping" Style="{StaticResource SectionTextStyle}" />
@@ -39,6 +39,6 @@
         <Button Content="Exclude app" Click="OnAddExclusionClick" />
         <Button Content="Reset list" Click="OnResetExclusionsClick" />
       </StackPanel>
-    </StackPanel>
+    </local:PageColumn>
   </ScrollViewer>
 </local:ControllerPage>

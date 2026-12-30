@@ -19,7 +19,7 @@ internal sealed class AgentCommandExecutor(
     Dictionary<Guid, ITabStrip> strips,
     Func<AppState> getState,
     Action<WindowEvent> dispatch,
-    Action<Guid, PixelRect> onOverflowRequested,
+    Action<Guid, GroupAction, PixelRect> onGroupAction,
     Action<WindowIdentity, Guid> onTearOffCooldown,
     Action<Guid, WindowIdentity, TabContextAction, string?> onTabContextAction)
 {
@@ -166,7 +166,7 @@ internal sealed class AgentCommandExecutor(
         strip.TabTearOffRequested += (id, x, y) => TearOffTab(cmd.GroupId, id, x, y);
         strip.TabReorderRequested += (id, newIndex) => dispatch(new ReorderTabRequested(cmd.GroupId, id, newIndex));
         strip.TabContextActionRequested += (id, action, arg) => onTabContextAction(cmd.GroupId, id, action, arg);
-        strip.OverflowRequested += rect => onOverflowRequested(cmd.GroupId, rect);
+        strip.GroupActionRequested += (action, anchor) => onGroupAction(cmd.GroupId, action, anchor);
         strip.MaximizeToggleRequested += () => ToggleMaximize(cmd.GroupId);
         strip.StripDragStarted += (_, _) => BeginStripDrag(cmd.GroupId);
         strip.StripDragMoved += MoveStripDrag;

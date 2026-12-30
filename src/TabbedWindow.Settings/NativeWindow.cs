@@ -10,20 +10,19 @@ internal static class NativeWindow
 
     public static double GetScale(nint hwnd) => GetDpiForWindow(hwnd) / 96.0;
 
-    /// <summary>Shows the Settings window that is already open.</summary>
-    public static void BringOtherSettingsWindowToFront()
+    /// <summary>Shows the main window of another Settings process.</summary>
+    public static void BringToFront(uint processId)
     {
-        using Process self = Process.GetCurrentProcess();
-        foreach (Process other in Process.GetProcessesByName(self.ProcessName))
+        nint hwnd;
+        try
         {
-            using (other)
-            {
-                nint hwnd = other.Id == self.Id || other.SessionId != self.SessionId ? 0 : other.MainWindowHandle;
-                if (hwnd == 0) { continue; }
-                if (IsIconic(hwnd)) { _ = ShowWindowAsync(hwnd, ShowRestored); }
-                _ = SetForegroundWindow(hwnd);
-            }
+            using Process other = Process.GetProcessById((int)processId);
+            hwnd = other.MainWindowHandle;
         }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return; } // It closed a moment ago.
+        if (hwnd == 0) { return; }
+        if (IsIconic(hwnd)) { _ = ShowWindowAsync(hwnd, ShowRestored); }
+        _ = SetForegroundWindow(hwnd);
     }
 
     [DllImport("user32.dll", ExactSpelling = true)] private static extern uint GetDpiForWindow(nint hwnd);

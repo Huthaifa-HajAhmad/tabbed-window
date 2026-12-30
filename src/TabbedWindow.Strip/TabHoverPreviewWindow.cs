@@ -13,7 +13,8 @@ public sealed record TabPreviewInfo(
     bool IsUnresponsive,
     bool IsPinned,
     string? AccentColorHex,
-    string? AutoGroupedRuleName);
+    string? AutoGroupedRuleName,
+    RgbColor? TitleBarColor = null);
 
 /// <summary>
 /// Non-activating hover preview popup powered by Windows DWM thumbnails (DwmRegisterThumbnail).
@@ -30,7 +31,7 @@ public sealed unsafe class TabHoverPreviewWindow : IDisposable
     private static readonly Dictionary<nint, TabHoverPreviewWindow> s_instances = [];
     private static bool s_classRegistered;
 
-    private readonly StripTheme _theme = new();
+    private readonly StripTheme _theme = new() { MatchesStrip = true };
     private nint _hwnd, _thumbnail, _currentSourceHwnd;
     private uint _dpi = DpiScale.BaselineDpi;
     private int _widthPx, _heightPx;
@@ -41,10 +42,12 @@ public sealed unsafe class TabHoverPreviewWindow : IDisposable
     public bool IsVisible => _hwnd != 0 && IsWindowVisible(_hwnd);
     public bool HasLiveThumbnail => _thumbnail != 0;
     public nint CurrentSourceHwnd => _currentSourceHwnd;
+    public Windows.UI.Color PanelColor => _theme.PanelColor;
 
     public void Show(TabPreviewInfo info, PixelRect tabScreenRect, uint dpi)
     {
         if (_disposed) { return; }
+        _theme.TitleBarColor = info.TitleBarColor;
         _theme.Refresh();
         _dpi = dpi == 0 ? DpiScale.BaselineDpi : dpi;
         _info = info;

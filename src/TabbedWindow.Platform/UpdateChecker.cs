@@ -33,7 +33,7 @@ public sealed class UpdateChecker : IDisposable
         IReadOnlyCollection<string>? allowedHosts = null)
     {
         _manifestUrl = string.IsNullOrWhiteSpace(manifestUrl) ? UpdateManifestValidator.DefaultManifestUrl : manifestUrl;
-        _verifier = verifier ?? new AuthenticodeVerifier(Environment.GetEnvironmentVariable("TW_EXPECTED_PUBLISHER"));
+        _verifier = verifier ?? new AuthenticodeVerifier(AppVersionInfo.TrustedPublisher);
         _allowedHosts = allowedHosts;
         _http = handler is not null
             ? new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(15) }

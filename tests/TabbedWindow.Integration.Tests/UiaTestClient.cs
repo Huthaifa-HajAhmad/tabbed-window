@@ -3,6 +3,7 @@ using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.System.Com;
 using Windows.Win32.UI.Accessibility;
+using TabbedWindow.Core;
 
 namespace TabbedWindow.Integration.Tests;
 
@@ -73,7 +74,39 @@ internal static unsafe class UiaTestClient
     }
 
     /// <summary>Finds a switch by its automation ID anywhere in the window and changes it. Returns false if it is not there.</summary>
-    public static bool ToggleSwitch(nint windowHwnd, string automationId)
+    public static bool ToggleSwitch(nint windowHwnd, string automationId) =>
+        VisitDescendants(windowHwnd, (nint element) => TryToggle((IUIAutomationElement*)element, automationId));
+
+    /// <summary>Returns the visible place of a control on the screen, or null if it is not there.</summary>
+    public static PixelRect? FindBounds(nint windowHwnd, string automationId)
+    {
+        PixelRect? found = null;
+        _ = VisitDescendants(windowHwnd, (nint raw) =>
+        {
+            IUIAutomationElement* element = (IUIAutomationElement*)raw;
+            if (ReadBstr(element->CurrentAutomationId) == automationId) { RECT r = element->CurrentBoundingRectangle; found = new PixelRect(r.left, r.top, r.right, r.bottom); }
+            _ = element->Release();
+            return found is not null;
+        });
+        return found;
+    }
+
+    /// <summary>Returns the name of every menu row, as a screen reader gets it.</summary>
+    public static List<string> ReadNames(nint menuHwnd)
+    {
+        List<string> names = [];
+        _ = VisitDescendants(menuHwnd, (nint raw) =>
+        {
+            IUIAutomationElement* element = (IUIAutomationElement*)raw;
+            if (element->CurrentControlType == UIA_CONTROLTYPE_ID.UIA_MenuItemControlTypeId) { names.Add(ReadBstr(element->CurrentName)); }
+            _ = element->Release();
+            return false;
+        });
+        return names;
+    }
+
+    /// <summary>Visits every element in the window until the visitor returns true. The visitor must release its element.</summary>
+    private static bool VisitDescendants(nint windowHwnd, Func<nint, bool> visit)
     {
         bool mustUninit = PInvoke.CoInitializeEx(null, COINIT.COINIT_MULTITHREADED).Succeeded;
         IUIAutomation* uia = null;
@@ -90,7 +123,7 @@ internal static unsafe class UiaTestClient
             elements = root->FindAll(TreeScope.TreeScope_Descendants, all);
             for (int i = 0; i < elements->Length; i++)
             {
-                if (TryToggle(elements->GetElement(i), automationId)) { return true; }
+                if (visit((nint)elements->GetElement(i))) { return true; }
             }
 
             return false;
@@ -135,10 +168,14 @@ internal static unsafe class UiaTestClient
         try
         {
             last = walker->GetLastChildElement(root);
-            if (last is null) { return false; }
-            string autoId = ReadBstr(last->CurrentAutomationId);
-            if (autoId != "TabStripOverflowButton") { return false; }
-            return TryInvoke(last);
+            while (last is not null && ReadBstr(last->CurrentAutomationId) != "TabStripOverflowButton")
+            {
+                IUIAutomationElement* previous = walker->GetPreviousSiblingElement(last);
+                last->Release();
+                last = previous;
+            }
+
+            return last is not null && TryInvoke(last);
         }
         finally
         {

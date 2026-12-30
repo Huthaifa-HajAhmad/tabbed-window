@@ -1,4 +1,5 @@
 using TabbedWindow.Core;
+using static TabbedWindow.Strip.PopupDrawing;
 using static TabbedWindow.Strip.SearchablePickerNative;
 
 namespace TabbedWindow.Strip;
@@ -11,9 +12,7 @@ internal sealed unsafe class PickerPainter(StripTheme theme) : IDisposable
 {
     public const int SearchRowDip = 48, SearchTextLeftDip = 46, RowDip = 36, SectionDip = 28;
     private const int IconDip = 16, SideDip = 16, RowInsetDip = 6;
-    private const int StockNullPen = 8, OdsSelected = 0x0001;
-    // DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS. DT_RIGHT is added for right-aligned text.
-    private const uint TextFlags = 0x8824, AlignRight = 0x0002, AlignCenter = 0x0001;
+    private const int OdsSelected = 0x0001;
     private const string SearchGlyph = "\uE721", WindowGlyph = "\uE737";
 
     private nint _textFont, _strongFont, _smallFont, _glyphFont;
@@ -28,10 +27,10 @@ internal sealed unsafe class PickerPainter(StripTheme theme) : IDisposable
         if (_dpi == dpi) { return; }
         nint[] old = [_textFont, _strongFont, _smallFont, _glyphFont];
         _dpi = dpi;
-        _textFont = Font(14, 400, "Segoe UI Variable Text");
-        _strongFont = Font(14, 600, "Segoe UI Variable Text");
-        _smallFont = Font(12, 400, "Segoe UI Variable Text");
-        _glyphFont = Font(16, 400, "Segoe Fluent Icons");
+        _textFont = Font(Px(14), 400, TextFace);
+        _strongFont = Font(Px(14), 600, TextFace);
+        _smallFont = Font(Px(12), 400, TextFace);
+        _glyphFont = Font(Px(16), 400, GlyphFace);
         useTextFont(_textFont);
         Delete(old);
     }
@@ -64,13 +63,13 @@ internal sealed unsafe class PickerPainter(StripTheme theme) : IDisposable
             row.Top += Px(SectionDip);
         }
 
-        if (selected) { FillRounded(hdc, row.Left + Px(RowInsetDip), row.Top, row.Right - Px(RowInsetDip), row.Bottom, theme.SelectionFill); }
+        if (selected) { FillRounded(hdc, row.Left + Px(RowInsetDip), row.Top, row.Right - Px(RowInsetDip), row.Bottom, Px(10), theme.SelectionFill); }
         PaintRowContent(hdc, row, item, selected);
     }
 
     public void Dispose()
     {
-        Delete([_textFont, _strongFont, _smallFont, _glyphFont]);
+        Delete(_textFont, _strongFont, _smallFont, _glyphFont);
         _textFont = _strongFont = _smallFont = _glyphFont = 0;
     }
 
@@ -101,47 +100,8 @@ internal sealed unsafe class PickerPainter(StripTheme theme) : IDisposable
         if (glyph.Length > 0) { Text(hdc, glyph, _glyphFont, glyphColor, left, row.Top, left + Px(IconDip + 4), row.Bottom, 0); }
     }
 
-    private int MeasureHint(nint hdc, string hint, int maximum)
-    {
-        if (hint.Length == 0) { return 0; }
-        nint old = SelectObject(hdc, _smallFont);
-        NativeRect rect = default;
-        _ = DrawTextW(hdc, hint, hint.Length, &rect, 0x0C20); // DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX
-        _ = SelectObject(hdc, old);
-        return Math.Min(rect.Right - rect.Left + 1, maximum);
-    }
-
-    private static void Text(nint hdc, string text, nint font, Windows.UI.Color color, int left, int top, int right, int bottom, uint align)
-    {
-        nint old = SelectObject(hdc, font);
-        _ = SetTextColor(hdc, StripTheme.ToColorRef(color));
-        NativeRect rect = new() { Left = left, Top = top, Right = right, Bottom = bottom };
-        _ = DrawTextW(hdc, text, text.Length, &rect, TextFlags | align);
-        _ = SelectObject(hdc, old);
-    }
-
-    private void FillRounded(nint hdc, int left, int top, int right, int bottom, Windows.UI.Color color)
-    {
-        nint brush = CreateSolidBrush(StripTheme.ToColorRef(color));
-        nint oldBrush = SelectObject(hdc, brush);
-        nint oldPen = SelectObject(hdc, GetStockObject(StockNullPen));
-        _ = RoundRect(hdc, left, top, right + 1, bottom + 1, Px(10), Px(10));
-        _ = SelectObject(hdc, oldPen);
-        _ = SelectObject(hdc, oldBrush);
-        _ = DeleteObject(brush);
-    }
-
-    // Quality 5 is ClearType, which keeps small text sharp.
-    private nint Font(int sizeDip, int weight, string face) =>
-        CreateFontW(-Px(sizeDip), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, face);
+    private int MeasureHint(nint hdc, string hint, int maximum) =>
+        hint.Length == 0 ? 0 : Math.Min(MeasureWidth(hdc, hint, _smallFont) + 1, maximum);
 
     private int Px(int dip) => DpiScale.DipToPixels(dip, _dpi);
-
-    private static void Delete(nint[] fonts)
-    {
-        foreach (nint font in fonts)
-        {
-            if (font != 0) { _ = DeleteObject(font); }
-        }
-    }
 }

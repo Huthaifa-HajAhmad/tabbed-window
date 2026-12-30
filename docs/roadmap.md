@@ -8,8 +8,8 @@ Phases 0 to 4 are built and tested. There is no git tag and no GitHub Release, s
 
 Known gaps before a release:
 
-- **Updates are installed by hand.** The app opens the download page. `UpdateChecker.DownloadAndVerifyAsync` and `StagedUpdateApplier` are not called by the app. Only the rollback code has a test caller.
-- **A tag does not publish anything.** The workflow stores the packages as workflow artifacts and does not create a GitHub Release.
+- **Updates are installed by hand until packages are signed.** The app can install an update by itself, but only when a trusted publisher is built in. This path has never run with a real signed release. It relies on the installer and has no rollback: `StagedUpdateApplier` is not called by the app.
+- **The release workflow is untested with a real tag.** A `v*` tag should create a draft GitHub Release with the packages. The owner publishes it by hand.
 - **Packages are unsigned.** Windows SmartScreen will warn users.
 - **Important apps are untested.** Chrome, Firefox, VS Code, Office and a second monitor have not been checked live.
 
@@ -32,16 +32,17 @@ Done when: a search for the old name finds only history notes, all tests pass, a
 - [ ] Test Chrome, Firefox, VS Code, Office and two monitors with different scaling.
 - [ ] Install, upgrade and uninstall on a clean Windows 11 computer.
 - [ ] Use the app daily for one week and fix what is annoying.
-- [ ] Make a version tag create a draft GitHub Release with all four files.
-- [ ] Rewrite the README for users: a short demo recording, screenshots, install steps and a note about the SmartScreen warning.
+- [x] Make a version tag create a draft GitHub Release with all four files. (Written, not yet run with a real tag.)
+- [x] Rewrite the README for users, with a picture and a note about the SmartScreen warning.
+- [ ] Add a short demo recording to the README.
 
 Done when: a new user can install the beta and group two windows without outside help, and no known bug can lose a window.
 
 ## Phase 6: Trusted 1.0
 
 - [ ] Choose a signing service. Options are SignPath Foundation (free for open source, and shown as the publisher), Microsoft Artifact Signing (check country and individual eligibility) or a purchased certificate.
-- [ ] Set the trusted publisher inside the app at build time. Today it is read from an environment variable on the user's computer.
-- [ ] Connect the full update path: ask, download, verify, install, roll back on failure.
+- [x] Set the trusted publisher inside the app at build time.
+- [ ] Finish the update path. Ask, download, verify and install are connected. Still open: a test with a signed release, and going back to the old version when the new one fails.
 - [ ] Publish to `winget`, the Windows package manager.
 - [ ] Reduce the download. The unpacked app is 247 MB, and about 40 MB is `onnxruntime.dll` and `DirectML.dll`, which are AI libraries. Confirm that Settings runs without them before removing them.
 

@@ -252,7 +252,7 @@ public static class AppSettingsValidator
             string? title = string.IsNullOrWhiteSpace(r.TitleContains) ? null : r.TitleContains.Trim();
             if (proc is null && title is null)
             {
-                warnings.Add($"Skipped empty auto-grouping rule '{r.Name}'.");
+                warnings.Add($"Skipped auto-grouping rule {i + 1}: it names no app and no title.");
                 continue;
             }
 

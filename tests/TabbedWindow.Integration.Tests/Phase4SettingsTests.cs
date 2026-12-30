@@ -120,7 +120,7 @@ public sealed class Phase4SettingsTests
     }
 
     [Fact]
-    public void SecondSettingsStart_LeavesOnlyTheFirstWindow()
+    public void SecondSettingsStart_ShowsItsPageInTheFirstWindow()
     {
         using TempFolder temp = new();
         string args = $"--pipe-name \"wt-no-pipe-{Guid.NewGuid():N}\" --settings-path \"{temp.File("s.json")}\" --workspaces-path \"{temp.File("w.json")}\"";
@@ -128,10 +128,14 @@ public sealed class Phase4SettingsTests
         try
         {
             Assert.True(SpinWait.SpinUntil(() => { first.Refresh(); return first.MainWindowHandle != 0; }, 10000), "The Settings window did not open.");
-            using Process second = Process.Start(new ProcessStartInfo(TestProcessPaths.SettingsExe, args) { UseShellExecute = false })!;
+            _ = ShowWindowAsync(first.MainWindowHandle, 7); // SW_SHOWMINNOACTIVE
+            Assert.True(SpinWait.SpinUntil(() => WindowInspector.IsWindowMinimized(first.MainWindowHandle), 3000));
+            using Process second = Process.Start(new ProcessStartInfo(TestProcessPaths.SettingsExe, args + " --page workspaces") { UseShellExecute = false })!;
 
             Assert.True(second.WaitForExit(10000), "The second Settings process did not close itself.");
             Assert.False(first.HasExited);
+            Assert.True(SpinWait.SpinUntil(() => UiaTestClient.FindBounds(first.MainWindowHandle, "SaveButton") is { IsEmpty: false }, 5000), "The first window did not open the other page.");
+            Assert.False(WindowInspector.IsWindowMinimized(first.MainWindowHandle));
         }
         finally
         {
@@ -139,6 +143,8 @@ public sealed class Phase4SettingsTests
             if (!first.WaitForExit(5000)) { first.Kill(); _ = first.WaitForExit(2000); }
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", ExactSpelling = true)] private static extern bool ShowWindowAsync(nint hwnd, int command);
 
     private sealed class StubHandler : HttpMessageHandler
     {

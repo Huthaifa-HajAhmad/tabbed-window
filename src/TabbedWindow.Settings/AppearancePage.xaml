@@ -16,11 +16,11 @@
     </StackPanel>
 
     <ScrollViewer Grid.Row="1">
-      <StackPanel Style="{StaticResource PageStackStyle}">
+      <local:PageColumn>
         <TextBlock Text="Theme" Style="{StaticResource SectionTextStyle}" Margin="1,0,0,4" />
         <local:ThemeGallery x:Name="Themes" />
         <local:SettingRow Header="Light or dark" Description="Also changes this window.">
-          <ComboBox x:Name="ModeCombo" Width="220" SelectionChanged="OnModeChanged">
+          <ComboBox x:Name="ModeCombo" Width="256" SelectionChanged="OnModeChanged">
             <ComboBoxItem Content="Same as Windows" Tag="System" />
             <ComboBoxItem Content="Light" Tag="Light" />
             <ComboBoxItem Content="Dark" Tag="Dark" />
@@ -38,7 +38,7 @@
 
         <TextBlock Text="Style" Style="{StaticResource SectionTextStyle}" />
         <local:SettingRow x:Name="StyleRow" Header="Tab style">
-          <ComboBox x:Name="StyleCombo" Width="220" SelectionChanged="OnStyleChanged">
+          <ComboBox x:Name="StyleCombo" Width="256" SelectionChanged="OnStyleChanged">
             <ComboBoxItem Content="Connected" Tag="Connected" />
             <ComboBoxItem Content="Blended" Tag="Blended" />
             <ComboBoxItem Content="Floating" Tag="Floating" />
@@ -49,15 +49,15 @@
             <ComboBoxItem Content="Compact" Tag="Compact" />
           </ComboBox>
         </local:SettingRow>
-        <local:SettingRow x:Name="BackdropRow" Header="Strip background" Description="Glass shows what is behind the strip. Solid is the easiest to read.">
-          <ComboBox x:Name="BackdropCombo" Width="220" SelectionChanged="OnBackdropChanged">
+        <local:SettingRow x:Name="BackdropRow" Header="Strip background" Description="Glass shows what is behind the strip, with a blur. Solid is the easiest to read.">
+          <ComboBox x:Name="BackdropCombo" Width="256" SelectionChanged="OnBackdropChanged">
             <ComboBoxItem Content="Solid" Tag="SolidThemed" />
             <ComboBoxItem Content="Glass" Tag="SystemTransient" />
             <ComboBoxItem Content="Blurred wallpaper" Tag="BlurredWallpaper" />
           </ComboBox>
         </local:SettingRow>
-        <local:SettingRow x:Name="TintRow" Header="Color strength" Description="How much theme color covers the glass or the wallpaper.">
-          <local:LabeledSlider x:Name="TintSlider" Unit="%" Maximum="100" Step="5" ValueChanged="OnTintChanged" />
+        <local:SettingRow x:Name="ClearRow" Header="Transparency" Description="0% is solid. Windows must also allow it: Settings, Personalization, Colors, Transparency effects.">
+          <local:LabeledSlider x:Name="ClearSlider" Unit="%" Maximum="100" Step="5" ValueChanged="OnTransparencyChanged" />
         </local:SettingRow>
         <local:SettingRow Header="Round corners" Description="0 makes the corners square.">
           <local:LabeledSlider x:Name="RadiusSlider" Maximum="12" Step="1" ValueChanged="OnRadiusChanged" />
@@ -76,8 +76,11 @@
         <local:SettingRow Header="App icons">
           <ToggleSwitch x:Name="IconsToggle" Toggled="OnIconsToggled" MinWidth="0" />
         </local:SettingRow>
+        <local:SettingRow Header="Add button" Description="A plus sign after the last tab. It adds another open window to the group.">
+          <ToggleSwitch x:Name="AddButtonToggle" Toggled="OnAddButtonToggled" MinWidth="0" />
+        </local:SettingRow>
         <local:SettingRow Header="Close button">
-          <ComboBox x:Name="CloseCombo" Width="220" SelectionChanged="OnCloseChanged">
+          <ComboBox x:Name="CloseCombo" Width="256" SelectionChanged="OnCloseChanged">
             <ComboBoxItem Content="Active tab and under the mouse" Tag="ActiveAndHovered" />
             <ComboBoxItem Content="Only under the mouse" Tag="HoveredOnly" />
             <ComboBoxItem Content="On every tab" Tag="Always" />
@@ -88,7 +91,7 @@
         </local:SettingRow>
 
         <Button Content="Reset appearance" Click="OnResetClick" Margin="0,16,0,0" />
-      </StackPanel>
+      </local:PageColumn>
     </ScrollViewer>
   </Grid>
 </local:ControllerPage>

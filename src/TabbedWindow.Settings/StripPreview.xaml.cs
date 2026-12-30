@@ -11,7 +11,7 @@ namespace TabbedWindow.Settings;
 /// </summary>
 public sealed partial class StripPreview : UserControl
 {
-    private const string CloseGlyph = "\uE8BB";
+    private const string CloseGlyph = "\uE8BB", AddGlyph = "\uE710";
     private static readonly (string Title, string Glyph)[] s_tabs =
         [("Quarterly report", "\uE8A5"), ("Meeting notes", "\uE70B"), ("Inbox", "\uE715")];
 
@@ -58,6 +58,12 @@ public sealed partial class StripPreview : UserControl
             Grid.SetColumn(tab, i);
             TabsGrid.Children.Add(tab);
         }
+
+        if (!look.ShowAddButton) { return; }
+        TabsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(StripOverflowLayout.AddButtonWidthDip) });
+        FontIcon add = new() { Glyph = AddGlyph, FontSize = 11, Foreground = colors.InactiveText };
+        Grid.SetColumn(add, s_tabs.Length);
+        TabsGrid.Children.Add(add);
     }
 
     private static Border CreateTab(int index, TabStripStyle style, TabLook look, Colors colors)
@@ -125,12 +131,12 @@ public sealed partial class StripPreview : UserControl
         }
 
         StripPalette theme = SystemColors.CreatePalette(look, settings.AccentColorHex);
-        StripPalette palette = theme.ForStyle(settings.TabStyle, titleBar: theme.ActiveTab);
+        StripPalette palette = theme.ForStyle(settings.TabStyle, look, titleBar: theme.ActiveTab);
         return new Colors(
             palette.Strip.ToBrush(GetStripAlpha(settings)), palette.Border.ToBrush(), palette.ActiveTab.ToBrush(),
             palette.ActiveText.ToBrush(), palette.InactiveText.ToBrush(), palette.Accent.ToBrush(), theme.ActiveTab.ToBrush());
     }
 
     private static byte GetStripAlpha(AppSettings settings) =>
-        settings.BackdropTier == BackdropTier.SolidThemed || !settings.TabStyle.HasOwnBackground() ? (byte)255 : (byte)(70 + (1.7 * settings.TintOpacityPercent));
+        TabStripStyles.GetBackgroundAlpha(settings.TabStyle, settings.BackdropTier, settings.TintOpacityPercent);
 }

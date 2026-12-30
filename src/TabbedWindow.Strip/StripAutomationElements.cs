@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices.Marshalling;
+using TabbedWindow.Core;
 using Windows.Win32.UI.Accessibility;
 
 namespace TabbedWindow.Strip;
@@ -38,8 +39,8 @@ internal sealed unsafe partial class StripAutomationHost
             *pRetVal = direction switch
             {
                 3 when host.Tabs.Count > 0 => GetComPointer(host.Tabs[0], IidFragment),
-                3 when host.HasOverflow => GetComPointer(host.OverflowButton, IidFragment),
-                4 when host.HasOverflow => GetComPointer(host.OverflowButton, IidFragment),
+                3 when host.VisibleButtons is [var first, ..] => GetComPointer(first, IidFragment),
+                4 when host.VisibleButtons is [.., var last] => GetComPointer(last, IidFragment),
                 4 when host.Tabs.Count > 0 => GetComPointer(host.Tabs[^1], IidFragment),
                 _ => 0
             };
@@ -102,7 +103,7 @@ internal sealed unsafe partial class StripAutomationHost
             {
                 0 => GetComPointer(host.Root, IidFragment),
                 1 when index + 1 < host.Tabs.Count => GetComPointer(host.Tabs[index + 1], IidFragment),
-                1 when host.HasOverflow => GetComPointer(host.OverflowButton, IidFragment),
+                1 when host.VisibleButtons is [var first, ..] => GetComPointer(first, IidFragment),
                 2 when index - 1 >= 0 => GetComPointer(host.Tabs[index - 1], IidFragment),
                 3 or 4 when !item.IsPinned => GetComPointer(CloseButton, IidFragment),
                 _ => 0
@@ -177,9 +178,12 @@ internal sealed unsafe partial class StripAutomationHost
     }
 
     [GeneratedComClass]
-    internal sealed partial class OverflowButtonProvider(StripAutomationHost host)
+    internal sealed partial class StripButtonProvider(StripAutomationHost host, GroupAction action, string automationId, Func<string> getName, Func<PixelRect> getScreenRect)
         : IUiaRawElementProviderSimple, IUiaRawElementProviderFragment, IUiaInvokeProvider
     {
+        public PixelRect ScreenRect => getScreenRect();
+        public bool IsVisible => !ScreenRect.IsEmpty;
+
         public int GetProviderOptions(int* pRetVal) { if (pRetVal is null) { return EPointer; } *pRetVal = 2; return 0; }
         public int GetHostRawElementProvider(nint* pRetVal) { if (pRetVal is null) { return EPointer; } *pRetVal = 0; return 0; }
 
@@ -195,16 +199,15 @@ internal sealed unsafe partial class StripAutomationHost
         public int GetPropertyValue(int propertyId, UiaVariant* pRetVal)
         {
             if (pRetVal is null) { return EPointer; }
-            int count = host.OverflowCount;
             *pRetVal = propertyId switch
             {
                 (int)UIA_PROPERTY_ID.UIA_ControlTypePropertyId => UiaVariant.FromInt((int)UIA_CONTROLTYPE_ID.UIA_ButtonControlTypeId),
-                (int)UIA_PROPERTY_ID.UIA_NamePropertyId => UiaVariant.FromString($"Show {count} more tabs"),
-                (int)UIA_PROPERTY_ID.UIA_AutomationIdPropertyId => UiaVariant.FromString("TabStripOverflowButton"),
+                (int)UIA_PROPERTY_ID.UIA_NamePropertyId => UiaVariant.FromString(getName()),
+                (int)UIA_PROPERTY_ID.UIA_AutomationIdPropertyId => UiaVariant.FromString(automationId),
                 (int)UIA_PROPERTY_ID.UIA_IsControlElementPropertyId => UiaVariant.FromBool(true),
                 (int)UIA_PROPERTY_ID.UIA_IsContentElementPropertyId => UiaVariant.FromBool(true),
                 (int)UIA_PROPERTY_ID.UIA_IsEnabledPropertyId => UiaVariant.FromBool(true),
-                (int)UIA_PROPERTY_ID.UIA_IsOffscreenPropertyId => UiaVariant.FromBool(!host.HasOverflow),
+                (int)UIA_PROPERTY_ID.UIA_IsOffscreenPropertyId => UiaVariant.FromBool(!IsVisible),
                 (int)UIA_PROPERTY_ID.UIA_IsKeyboardFocusablePropertyId => UiaVariant.FromBool(false),
                 _ => UiaVariant.Empty
             };
@@ -214,21 +217,25 @@ internal sealed unsafe partial class StripAutomationHost
         public int Navigate(int direction, nint* pRetVal)
         {
             if (pRetVal is null) { return EPointer; }
+            IReadOnlyList<StripButtonProvider> buttons = host.VisibleButtons;
+            int index = buttons.ToList().IndexOf(this);
             *pRetVal = direction switch
             {
                 0 => GetComPointer(host.Root, IidFragment),
+                1 when index >= 0 && index + 1 < buttons.Count => GetComPointer(buttons[index + 1], IidFragment),
+                2 when index > 0 => GetComPointer(buttons[index - 1], IidFragment),
                 2 when host.Tabs.Count > 0 => GetComPointer(host.Tabs[^1], IidFragment),
                 _ => 0
             };
             return 0;
         }
 
-        public int GetRuntimeId(nint* pRetVal) { if (pRetVal is null) { return EPointer; } *pRetVal = UiaNativeMethods.CreateRuntimeIdSafeArray(9999, 2); return 0; }
-        public int GetBoundingRectangle(UiaRect* pRetVal) { if (pRetVal is null) { return EPointer; } *pRetVal = ToUiaRect(host.GetOverflowScreenRect()); return 0; }
+        public int GetRuntimeId(nint* pRetVal) { if (pRetVal is null) { return EPointer; } *pRetVal = UiaNativeMethods.CreateRuntimeIdSafeArray(9999, 1 + (int)action); return 0; }
+        public int GetBoundingRectangle(UiaRect* pRetVal) { if (pRetVal is null) { return EPointer; } *pRetVal = ToUiaRect(ScreenRect); return 0; }
         public int GetEmbeddedFragmentRoots(nint* pRetVal) { if (pRetVal is null) { return EPointer; } *pRetVal = 0; return 0; }
         public int SetFocus() => 0;
         public int GetFragmentRoot(nint* pRetVal) { if (pRetVal is null) { return EPointer; } *pRetVal = GetComPointer(host.Root, IidFragmentRoot); return 0; }
 
-        public int Invoke() { if (host.HasOverflow) { host.OnOverflow(); } return 0; }
+        public int Invoke() { if (IsVisible) { host.OnGroupAction(action); } return 0; }
     }
 }

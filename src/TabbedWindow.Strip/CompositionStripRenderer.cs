@@ -16,8 +16,7 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
     private readonly DispatcherQueueHost _host;
     private readonly DesktopWindowTarget _target;
     private readonly ContainerVisual _root;
-    private readonly SpriteVisual _backdropVisual;
-    private readonly SpriteVisual _tintVisual;
+    private readonly SpriteVisual _backdropVisual, _tintVisual;
     private readonly StripPillVisuals _pills;
     private readonly SpriteVisual _contentVisual;
     private readonly CompositionDrawingSurface _surface;
@@ -34,9 +33,8 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
     private int _widthPx = 1, _heightPx = 36;
     private uint _dpi = DpiScale.BaselineDpi;
     private int _scrollOffset;
-    private int _hoveredTab = -1;
+    private StripHitResult _hover = StripHitResult.Nothing;
     private long _hoveredTabSinceTickMs;
-    private bool _hoveredClose, _hoveredOverflow;
     private int? _dropInsertIndex;
     private int? _reorderInsertIndex;
     private string? _noticeText;
@@ -120,10 +118,10 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
 
     public (WindowIdentity Identity, PixelRect TabScreenRect)? GetHoveredInactiveTabForPreview(nint hwnd, long minDwellMs)
     {
-        if (_viewModel is null || _hoveredTab < 0 || _hoveredTab >= _viewModel.Items.Count) { return null; }
-        TabStripItem item = _viewModel.Items[_hoveredTab];
+        if (_viewModel is null || _hover.TabIndex < 0 || _hover.TabIndex >= _viewModel.Items.Count) { return null; }
+        TabStripItem item = _viewModel.Items[_hover.TabIndex];
         if (item.IsActive || Environment.TickCount64 - _hoveredTabSinceTickMs < minDwellMs) { return null; }
-        PixelRect rect = StripLayout.GetVisibleTabRectPixels(_hoveredTab, _overflow, Metrics);
+        PixelRect rect = StripLayout.GetVisibleTabRectPixels(_hover.TabIndex, _overflow, Metrics);
         return rect.IsEmpty ? null : (item.Identity, StripWindowInterop.ToScreenRect(hwnd, rect));
     }
 
@@ -165,13 +163,12 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
         Redraw();
     }
 
-    public void SetHover(int tabIndex, bool isCloseButton, bool isOverflowButton)
+    public void SetHover(StripHitResult hit)
     {
-        if (_hoveredTab == tabIndex && _hoveredClose == isCloseButton && _hoveredOverflow == isOverflowButton) { return; }
-        if (_hoveredTab != tabIndex) { _hoveredTabSinceTickMs = Environment.TickCount64; }
-        _hoveredTab = tabIndex;
-        _hoveredClose = isCloseButton;
-        _hoveredOverflow = isOverflowButton;
+        if (_hover == hit) { return; }
+        int tabIndex = hit.TabIndex;
+        if (_hover.TabIndex != tabIndex) { _hoveredTabSinceTickMs = Environment.TickCount64; }
+        _hover = hit;
         int count = _viewModel?.Items.Count ?? 0;
         bool showPill = tabIndex >= 0 && tabIndex < count && !_viewModel!.Items[tabIndex].IsActive;
         PixelRect hoverRect = showPill ? StripLayout.GetVisibleTabRectPixels(tabIndex, _overflow, Metrics) : default;
@@ -196,6 +193,9 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
 
     public PixelRect GetOverflowButtonRectPixels() =>
         StripLayout.GetOverflowButtonRectPixels(_overflow, Metrics);
+
+    public PixelRect GetAddButtonRectPixels() =>
+        StripLayout.GetAddButtonRectPixels(_overflow, Metrics);
 
     public void Dispose()
     {
@@ -288,7 +288,7 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
                 string? activeNotice = _noticeText is not null && Environment.TickCount64 < _noticeExpiresTickMs ? _noticeText : null;
                 if (activeNotice is null) { _noticeText = null; }
                 _painter.DrawStrip(ctx, _viewModel, _theme, _iconCache, new StripPaintState(
-                    Metrics, _overflow, _hoveredTab, _hoveredClose, _hoveredOverflow, _reorderInsertIndex ?? _dropInsertIndex, activeNotice));
+                    Metrics, _overflow, _hover, _reorderInsertIndex ?? _dropInsertIndex, activeNotice));
             }
         }
         finally

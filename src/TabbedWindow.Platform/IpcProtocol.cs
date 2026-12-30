@@ -32,7 +32,8 @@ internal sealed class IntPtrJsonConverter : JsonConverter<nint>
         typeof(JsonStringEnumConverter<CloseButtonVisibility>),
         typeof(JsonStringEnumConverter<GroupDisplayMode>),
         typeof(JsonStringEnumConverter<WorkspaceRestoreEntryStatus>),
-        typeof(JsonStringEnumConverter<UpdateCheckPolicy>)
+        typeof(JsonStringEnumConverter<UpdateCheckPolicy>),
+        typeof(JsonStringEnumConverter<ActivityKind>)
     ])]
 [JsonSerializable(typeof(IpcRequest))]
 [JsonSerializable(typeof(IpcResponse))]

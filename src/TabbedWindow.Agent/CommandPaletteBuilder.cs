@@ -96,6 +96,7 @@ internal sealed class CommandPaletteBuilder(AgentHost host, HotkeyConfig hotkeys
         if (host.State.Groups.Count > 0) { Add(section, "global:ungroup-all", "\uE711", "Ungroup all windows", "", host.UngroupAll); }
         Add(section, "global:theme", "\uE790", "Change theme…", "", () => actions.OpenSettings("appearance"));
         Add(section, "global:settings", "\uE713", "Settings", "", () => actions.OpenSettings(null));
+        Add(section, "global:log", "\uE81C", "Activity log", "", () => actions.OpenSettings("log"));
         Add(section, "global:reload", "\uE72C", "Reload the settings file", "", actions.ReloadSettings);
         Add(section, "global:diagnostics", "\uE9D9", "Save a problem report…", "", actions.ExportDiagnostics);
     }

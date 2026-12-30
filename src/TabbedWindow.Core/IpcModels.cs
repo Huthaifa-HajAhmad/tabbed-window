@@ -24,6 +24,7 @@ public static class IpcActions
     public const string CheckForUpdates = "check_for_updates";
     public const string GetStartupState = "get_startup_state";
     public const string SetStartupState = "set_startup_state";
+    public const string GetActivity = "get_activity";
 }
 
 public sealed record IpcRequest(
@@ -32,7 +33,8 @@ public sealed record IpcRequest(
     Guid? TargetId = null,
     string? Name = null,
     IReadOnlyList<int>? LaunchEntryIndices = null,
-    bool? Flag = null);
+    bool? Flag = null,
+    long? AfterId = null);
 
 public sealed record ActiveTabSummary(
     long Hwnd,
@@ -68,4 +70,5 @@ public sealed record IpcResponse(
     WorkspaceRestorePlan? RestorePlan = null,
     string? DiagnosticsZipPath = null,
     UpdateCheckResult? UpdateCheck = null,
-    bool? StartupEnabled = null);
+    bool? StartupEnabled = null,
+    IReadOnlyList<ActivityEntry>? Activity = null);

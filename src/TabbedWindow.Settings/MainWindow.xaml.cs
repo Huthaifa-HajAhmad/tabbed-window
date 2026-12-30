@@ -107,6 +107,7 @@ public sealed partial class MainWindow : Window
             "rules" => typeof(RulesPage),
             "workspaces" => typeof(WorkspacesPage),
             "status" => typeof(StatusPage),
+            "log" => typeof(LogPage),
             _ => typeof(AppearancePage)
         };
         _ = ContentFrame.Navigate(page, _controller);

@@ -20,7 +20,8 @@ public enum TrayCommand
     OpenSettingsJson = 7,
     ReloadSettings = 8,
     ExportDiagnostics = 9,
-    Exit = 10
+    Exit = 10,
+    OpenActivityLog = 11
 }
 
 /// <summary>
@@ -32,13 +33,11 @@ public enum TrayCommand
 public sealed unsafe class SystemTrayHost : IDisposable
 {
     private const string ClassName = "TabbedWindow.TrayHost";
-    private const uint WmNull = 0x0000, WmClose = 0x0010, WmDestroy = 0x0002, WmHotKey = 0x0312, WmAppTray = 0x8000 + 42, WmAppIpc = 0x8000 + 43;
+    private const uint WmClose = 0x0010, WmDestroy = 0x0002, WmHotKey = 0x0312, WmAppTray = 0x8000 + 42, WmAppIpc = 0x8000 + 43;
     private const uint NimAdd = 0, NimModify = 1, NimDelete = 2, NimSetVersion = 4;
     private const uint NifMessage = 0x01, NifIcon = 0x02, NifTip = 0x04;
     private const uint NotifyIconVersion4 = 4, IconId = 1;
-    private const uint WmLButtonUp = 0x0202, WmRButtonUp = 0x0205, WmContextMenu = 0x007B, NinSelect = 0x0400, NinKeySelect = 0x0401;
-    private const uint MfString = 0x0000, MfSeparator = 0x0800, MfGrayed = 0x0001;
-    private const uint TpmReturnCmd = 0x0100, TpmNonotify = 0x0080, TpmBottomAlign = 0x0020;
+    private const uint WmContextMenu = 0x007B, NinSelect = 0x0400, NinKeySelect = 0x0401;
 
     private static readonly Dictionary<nint, SystemTrayHost> s_instances = [];
     private static readonly uint s_taskbarCreatedMsg = RegisterWindowMessageW("TaskbarCreated");
@@ -48,6 +47,7 @@ public sealed unsafe class SystemTrayHost : IDisposable
     private readonly Action<TrayCommand> _onCommand;
     private readonly Func<int, bool> _onHotKey;
     private readonly Action? _onIpcWake;
+    private readonly Func<TrayMenuSnapshot, int, int, TrayCommand?>? _showMenu;
     private readonly nint _hwnd;
     private readonly nint _activeIcon;
     private readonly nint _pausedIcon;
@@ -63,12 +63,14 @@ public sealed unsafe class SystemTrayHost : IDisposable
         Func<TrayMenuSnapshot> getSnapshot,
         Action<TrayCommand> onCommand,
         Func<int, bool> onHotKey,
-        Action? onIpcWake = null)
+        Action? onIpcWake = null,
+        Func<TrayMenuSnapshot, int, int, TrayCommand?>? showMenu = null)
     {
         _getSnapshot = getSnapshot;
         _onCommand = onCommand;
         _onHotKey = onHotKey;
         _onIpcWake = onIpcWake;
+        _showMenu = showMenu;
         _wantsTrayIcon = installTrayIcon;
         EnsureClassRegistered();
         _hwnd = CreateWindowExW(0, ClassName, "Tabbed Window", 0x00CF0000u, 0, 0, 0, 0, 0, 0, GetModuleHandleW(null), 0);
@@ -149,43 +151,7 @@ public sealed unsafe class SystemTrayHost : IDisposable
 
     private void ShowContextMenu()
     {
-        TrayMenuSnapshot snap = _getSnapshot();
-        nint menu = CreatePopupMenu();
-        if (menu == 0) { return; }
-        try
-        {
-            string status = snap.IsPaused ? "Grouping is paused" : snap.GroupCount == 0 ? "No groups yet" : $"{Plural.Of(snap.GroupCount, "group")} open";
-            _ = AppendMenuW(menu, MfString | MfGrayed, 0, status);
-            for (int i = 0; i < Math.Min(snap.Warnings.Count, 2); i++)
-            {
-                _ = AppendMenuW(menu, MfString | MfGrayed, 0, "⚠ " + snap.Warnings[i]);
-            }
-            _ = AppendMenuW(menu, MfSeparator, 0, null);
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.CommandPalette, "Search tabs and commands…");
-            _ = AppendMenuW(menu, MfString | (snap.IsPaused ? MfGrayed : 0u), (nuint)TrayCommand.GroupWith, "Group this window with…");
-            _ = AppendMenuW(menu, MfString | (snap.GroupCount == 0 ? MfGrayed : 0u), (nuint)TrayCommand.SaveWorkspace, "Save tabs as a workspace…");
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.TogglePause, snap.IsPaused ? "Resume grouping" : "Pause grouping");
-            _ = AppendMenuW(menu, MfString | (snap.GroupCount == 0 ? MfGrayed : 0u), (nuint)TrayCommand.UngroupAll, "Ungroup all windows");
-            _ = AppendMenuW(menu, MfSeparator, 0, null);
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettings, "Settings");
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.OpenSettingsJson, "Open the settings file");
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.ReloadSettings, "Reload the settings file");
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.ExportDiagnostics, "Save a problem report…");
-            _ = AppendMenuW(menu, MfSeparator, 0, null);
-            _ = AppendMenuW(menu, MfString, (nuint)TrayCommand.Exit, "Exit");
-
-            _ = SetForegroundWindow(_hwnd);
-            if (GetCursorPos(out NativePoint pt))
-            {
-                uint cmd = TrackPopupMenuEx(menu, TpmReturnCmd | TpmNonotify | TpmBottomAlign, pt.X, pt.Y, _hwnd, 0);
-                _ = PostMessageW(_hwnd, WmNull, 0, 0);
-                if (cmd != 0 && Enum.IsDefined(typeof(TrayCommand), (int)cmd)) { _onCommand((TrayCommand)cmd); }
-            }
-        }
-        finally
-        {
-            _ = DestroyMenu(menu);
-        }
+        if (GetCursorPos(out NativePoint pt) && _showMenu?.Invoke(_getSnapshot(), pt.X, pt.Y) is { } command) { _onCommand(command); }
     }
 
     private static void EnsureClassRegistered()
@@ -210,7 +176,8 @@ public sealed unsafe class SystemTrayHost : IDisposable
             if (msg == WmAppTray)
             {
                 uint ev = (uint)(lParam & 0xFFFF);
-                if (ev is WmLButtonUp or WmRButtonUp or WmContextMenu or NinSelect or NinKeySelect) { self.ShowContextMenu(); return 0; }
+                // Windows also reports the raw mouse buttons. Reacting to them too would open the menu twice per click.
+                if (ev is WmContextMenu or NinSelect or NinKeySelect) { self.ShowContextMenu(); return 0; }
             }
             if (s_taskbarCreatedMsg != 0 && msg == s_taskbarCreatedMsg && self._wantsTrayIcon) { self.AddOrRestoreTrayIcon(); return 0; }
             if (msg == WmClose) { self._onCommand(TrayCommand.Exit); return 0; }
@@ -237,13 +204,8 @@ public sealed unsafe class SystemTrayHost : IDisposable
     [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)] private static extern nint CreateWindowExW(uint exStyle, string cls, string title, uint style, int x, int y, int w, int h, nint parent, nint menu, nint inst, nint param);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern bool DestroyWindow(nint hwnd);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern nint DefWindowProcW(nint hwnd, uint msg, nuint wParam, nint lParam);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern bool SetForegroundWindow(nint hwnd);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern bool PostMessageW(nint hwnd, uint msg, nuint wParam, nint lParam);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern bool GetCursorPos(out NativePoint pt);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern nint CreatePopupMenu();
-    [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)] private static extern bool AppendMenuW(nint menu, uint flags, nuint id, string? text);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern uint TrackPopupMenuEx(nint menu, uint flags, int x, int y, nint hwnd, nint tpm);
-    [DllImport("user32.dll", ExactSpelling = true)] private static extern bool DestroyMenu(nint menu);
     [DllImport("user32.dll", ExactSpelling = true)] private static extern bool DestroyIcon(nint icon);
     [DllImport("shell32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)] private static extern bool Shell_NotifyIconW(uint message, NotifyIconDataW* data);
 }
