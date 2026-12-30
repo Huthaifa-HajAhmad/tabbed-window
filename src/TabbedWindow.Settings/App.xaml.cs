@@ -1,13 +1,14 @@
+using System.Text.RegularExpressions;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.Windows.AppLifecycle;
+using Windows.ApplicationModel.Activation;
 
 namespace TabbedWindow.Settings;
 
-public partial class App : Application, IDisposable
+public partial class App : Application
 {
-    private const string SingleInstanceMutexName = @"Local\TabbedWindow.Settings.SingleInstance";
-    private Mutex? _instanceMutex;
     private MainWindow? _window;
-    private bool _disposed;
 
     public SettingsLaunchOptions LaunchOptions { get; }
     public SettingsController Controller { get; }
@@ -21,21 +22,15 @@ public partial class App : Application, IDisposable
         InitializeComponent();
     }
 
-    protected override void OnLaunched(LaunchActivatedEventArgs args)
+    protected override async void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
     {
-        if (LaunchOptions.SmokeTestExitMs <= 0)
+        if (LaunchOptions.SmokeTestExitMs <= 0 && await TryUseOpenWindowAsync())
         {
-            _instanceMutex = new Mutex(initiallyOwned: true, SingleInstanceMutexName, out bool createdNew);
-            if (!createdNew)
-            {
-                NativeWindow.BringOtherSettingsWindowToFront();
-                Exit();
-                return;
-            }
+            Exit();
+            return;
         }
 
         _window = new MainWindow(Controller, LaunchOptions.InitialPage);
-        _window.Closed += (_, _) => Dispose();
         _window.Activate();
 
         if (LaunchOptions.SmokeTestExitMs > 0)
@@ -44,14 +39,29 @@ public partial class App : Application, IDisposable
         }
     }
 
-    public void Dispose()
+    // There is one Settings window for each settings file. A second start hands its page to the open window and ends.
+    private async Task<bool> TryUseOpenWindowAsync()
     {
-        if (_disposed) { return; }
-        _disposed = true;
-        _instanceMutex?.Dispose();
-        _instanceMutex = null;
-        GC.SuppressFinalize(this);
+        AppInstance owner = AppInstance.FindOrRegisterForKey(Path.GetFullPath(Controller.SettingsFilePath).ToUpperInvariant());
+        if (!owner.IsCurrent)
+        {
+            await owner.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs());
+            NativeWindow.BringToFront(owner.ProcessId);
+            return true;
+        }
+
+        DispatcherQueue ui = DispatcherQueue.GetForCurrentThread();
+        owner.Activated += (_, activation) => ui.TryEnqueue(() => ShowRequestedPage((activation.Data as ILaunchActivatedEventArgs)?.Arguments));
+        return false;
     }
+
+    private void ShowRequestedPage(string? commandLine)
+    {
+        if (PageOption().Match(commandLine ?? string.Empty) is { Success: true } page) { _window?.SelectPage(page.Groups[1].Value.ToLowerInvariant()); }
+    }
+
+    [GeneratedRegex(@"--page\s+""?(\w+)")]
+    private static partial Regex PageOption();
 
     private async Task RunSmokeExitAsync(int delayMs)
     {

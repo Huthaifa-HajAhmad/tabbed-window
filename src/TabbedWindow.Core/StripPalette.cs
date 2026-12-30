@@ -30,25 +30,26 @@ public sealed record StripPalette(
     public static RgbColor GetDefaultTitleBar(bool isLight) => isLight ? new(243, 243, 243) : new(32, 32, 32);
 
     /// <summary>Changes the strip colors for styles that need more than the theme. Popups keep the original colors.</summary>
-    public StripPalette ForStyle(TabStripStyle style, RgbColor titleBar) => style switch
+    public StripPalette ForStyle(TabStripStyle style, TabLook look, RgbColor titleBar) => style switch
     {
         TabStripStyle.Filled => this with { ActiveTab = Accent, ActiveText = Accent.GetReadableText() },
-        TabStripStyle.Blended => BlendInto(titleBar),
+        TabStripStyle.Blended => BlendInto(look.FollowsTitleBar ? titleBar : Strip),
         _ => this
     };
 
-    private StripPalette BlendInto(RgbColor titleBar)
+    private StripPalette BlendInto(RgbColor background)
     {
-        RgbColor ink = titleBar.GetReadableText();
-        RgbColor activeTab = titleBar.Mix(ink, 0.09);
+        RgbColor ink = background.GetReadableText();
+        RgbColor activeTab = background.Mix(ink, 0.09);
         return this with
         {
-            Strip = titleBar,
-            Border = titleBar.Mix(ink, 0.14),
+            Strip = background,
+            Border = background.Mix(ink, 0.14),
             ActiveTab = activeTab,
             ActiveText = ink.WithContrastOn(activeTab, 4.5),
-            InactiveText = ink.Mix(titleBar, 0.3).WithContrastOn(titleBar, 4.5),
-            Accent = Accent.WithContrastOn(activeTab, 3.0)
+            InactiveText = ink.Mix(background, 0.3).WithContrastOn(background, 4.5),
+            Accent = Accent.WithContrastOn(activeTab, 3.0),
+            Selection = activeTab.Mix(ink, 0.12)
         };
     }
 

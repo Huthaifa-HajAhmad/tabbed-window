@@ -32,6 +32,17 @@ public enum TabContextAction
     Close = 7
 }
 
+/// <summary>What the user can ask for with the buttons and the menu of the strip. It concerns the whole group.</summary>
+public enum GroupAction
+{
+    ShowAllTabs = 1,
+    AddWindow = 2,
+    ToggleMaximize = 3,
+    SaveWorkspace = 4,
+    OpenAppearance = 5,
+    Ungroup = 6
+}
+
 public sealed record TabStripItem(
     WindowIdentity Identity,
     string Title,
@@ -55,6 +66,7 @@ public interface ITabStrip : IDisposable
     nint Hwnd { get; }
     BackdropTier ActiveBackdropTier { get; }
     OverflowLayoutResult CurrentOverflow { get; }
+    RgbColor? TitleBarColor { get; }
 
     event Action<WindowIdentity>? TabSelected;
     event Action<WindowIdentity>? TabCloseRequested;
@@ -62,7 +74,8 @@ public interface ITabStrip : IDisposable
     event Action<WindowIdentity, int, int>? TabTearOffRequested;
     event Action<WindowIdentity, int>? TabReorderRequested;
     event Action<WindowIdentity, TabContextAction, string?>? TabContextActionRequested;
-    event Action<PixelRect>? OverflowRequested;
+    /// <summary>The rectangle is the place on the screen where a popup for this action belongs.</summary>
+    event Action<GroupAction, PixelRect>? GroupActionRequested;
     event Action? MaximizeToggleRequested;
     event Action<int, int>? StripDragStarted;
     event Action<int, int>? StripDragMoved;
@@ -80,6 +93,7 @@ public interface ITabStrip : IDisposable
     void ShowNotice(string message, int durationMs = 2000);
     void SetIconBitmap(string iconKey, IconBitmapData? bitmap);
     PixelRect GetOverflowButtonScreenRect();
+    PixelRect GetAddButtonScreenRect();
     (WindowIdentity Identity, PixelRect TabScreenRect)? GetHoveredInactiveTabForPreview(long minDwellMs);
     void CancelHoverPreview();
     int ComputeDropInsertIndex(int clientX);

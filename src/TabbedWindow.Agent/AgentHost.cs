@@ -45,10 +45,12 @@ public sealed class AgentHost : IDisposable
     public bool IsPaused => _isPaused;
     public IReadOnlyDictionary<Guid, ITabStrip> Strips => _strips;
     public RecoveryJournal Journal => _journal;
-    public event Action<Guid, PixelRect>? OverflowRequested;
+    public event Action<Guid, GroupAction, PixelRect>? GroupActionRequested;
     public event Action<Guid, WindowIdentity>? RenameTabRequested;
     public event Action<Guid>? AutoGroupRuleDisableRequested;
     public event Action? StateChanged, IconLoaded;
+    /// <summary>Tells the state before and after every event.</summary>
+    public event Action<AppState, AppState, WindowEvent>? GroupsReduced;
 
     public AgentHost(
         InactiveWindowMode mode,
@@ -84,7 +86,7 @@ public sealed class AgentHost : IDisposable
             _executor = new AgentCommandExecutor(
                 _dispatcher, _windows, _journal, _coordinator, _icons, _lifecycle,
                 () => _visualOptions, _strips, () => _state, Dispatch,
-                (gid, rect) => OverflowRequested?.Invoke(gid, rect),
+                (gid, action, anchor) => GroupActionRequested?.Invoke(gid, action, anchor),
                 (win, gid) => _dragGrouping.RecordTearOffCooldown(win, gid),
                 HandleTabContextAction);
             _demoLayout = new DemoLayoutCoordinator(() => _state, Dispatch, (narrow, wide, narrowBounds, wideBounds) =>
@@ -140,9 +142,7 @@ public sealed class AgentHost : IDisposable
     public void AttachPair(nint anchorHwnd, nint incomingHwnd) => AttachPair(anchorHwnd, incomingHwnd, activateIncoming: false, insertIndex: null);
     public void AttachPair(nint anchorHwnd, nint incomingHwnd, bool activateIncoming, int? insertIndex = null)
     {
-        TabMember? anchor = BuildMember(anchorHwnd);
-        TabMember? incoming = BuildMember(incomingHwnd);
-        if (anchor is null || incoming is null) { return; }
+        if (BuildMember(anchorHwnd) is not { } anchor || BuildMember(incomingHwnd) is not { } incoming) { return; }
         _identities[anchorHwnd] = anchor.Identity; _identities[incomingHwnd] = incoming.Identity;
         Dispatch(new GroupWindowsRequested(anchor, incoming, activateIncoming, insertIndex));
     }
@@ -168,7 +168,7 @@ public sealed class AgentHost : IDisposable
         if (_icons.DrainCompleted(_executor.OnIconReady)) { IconLoaded?.Invoke(); }
         _executor.ClearExpiredNotices();
         _lifecycle.TickPendingAndHung();
-        _titleBars.Tick(_state, _strips, _visualOptions.TabStyle);
+        _titleBars.Tick(_state, _strips, _visualOptions);
         AgentHostV1Bridge.UpdateHoverPreview(_hoverPreview, _visualOptions.HoverPreviewsEnabled, _dragGrouping.HasActiveDrag, _state, _strips);
         long now = Environment.TickCount64;
         if (now - _lastReconcileTickMs >= ReconcileIntervalMs) { _lastReconcileTickMs = now; ReconcileGroups(); _lifecycle.SyncVirtualDesktops(); }
@@ -178,9 +178,7 @@ public sealed class AgentHost : IDisposable
     {
         if (!_autoGrouping.IsEnabled || _isPaused || WindowInspector.TryGetIdentity(hwnd) is not { } id) { return; }
         if (_autoGrouping.FindMatch(hwnd, id) is not { } match) { return; }
-        TabMember? anchor = BuildMember(match.AnchorHwnd);
-        TabMember? incoming = BuildMember(hwnd);
-        if (anchor is null || incoming is null) { return; }
+        if (BuildMember(match.AnchorHwnd) is not { } anchor || BuildMember(hwnd) is not { } incoming) { return; }
         _identities[match.AnchorHwnd] = anchor.Identity; _identities[hwnd] = incoming.Identity;
         Dispatch(new AutoGroupWindowRequested(anchor, incoming, match.RuleId, match.RuleName));
         if (_state.FindGroupByWindow(incoming.Identity) is { } group) { _executor.ShowNotice(group.Id, $"Auto-grouped by \"{match.RuleName}\"", 2800); }
@@ -210,8 +208,9 @@ public sealed class AgentHost : IDisposable
     {
         if (evt is TabActivationFailed failed) { _demoLayout.OnActivationFailed(failed.GroupId); }
         ReduceResult result = GroupReducer.Reduce(_state, evt);
-        _state = result.State;
+        (AppState before, _state) = (_state, result.State);
         for (int i = 0; i < result.Commands.Count; i++) { _executor.Execute(result.Commands[i]); }
+        GroupsReduced?.Invoke(before, _state, evt);
         SyncTrackedPids();
         StateChanged?.Invoke();
     }

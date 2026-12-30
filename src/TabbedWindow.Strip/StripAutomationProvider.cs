@@ -11,15 +11,16 @@ internal sealed record StripAutomationCallbacks(
     Func<int, PixelRect> GetTabScreenRect,
     Func<int, PixelRect> GetCloseScreenRect,
     Func<PixelRect> GetOverflowScreenRect,
+    Func<PixelRect> GetAddScreenRect,
     Func<int> GetOverflowCount,
     Action<WindowIdentity> OnSelect,
     Action<WindowIdentity> OnClose,
-    Action OnOverflow);
+    Action<GroupAction> OnGroupAction);
 
 /// <summary>
 /// Provides the bounded UI Automation tree for a tab strip:
 /// Root (Tab) -> TabItem children (ISelectionItemProvider) -> Close Button (IInvokeProvider),
-/// plus an optional Overflow Button (IInvokeProvider) when tabs exceed the strip width.
+/// plus an Overflow Button when tabs exceed the strip width, and an Add Button (both IInvokeProvider).
 /// </summary>
 internal sealed unsafe partial class StripAutomationHost
 {
@@ -33,30 +34,28 @@ internal sealed unsafe partial class StripAutomationHost
     private readonly nint _hwnd;
     private readonly StripAutomationCallbacks _callbacks;
     private readonly StripRootProvider _root;
-    private readonly OverflowButtonProvider _overflowButton;
+    private readonly StripButtonProvider _overflowButton, _addButton;
     private TabStripViewModel _viewModel = new(Guid.Empty, [], false);
     private List<TabItemProvider> _tabs = [];
     private bool _uiaExposed;
 
     internal StripRootProvider Root => _root;
-    internal OverflowButtonProvider OverflowButton => _overflowButton;
+    internal IReadOnlyList<StripButtonProvider> VisibleButtons => [.. new[] { _overflowButton, _addButton }.Where(b => b.IsVisible)];
     internal IReadOnlyList<TabItemProvider> Tabs => _tabs;
     internal TabStripViewModel ViewModel => _viewModel;
-    internal bool HasOverflow => _callbacks.GetOverflowCount() > 0 && !_callbacks.GetOverflowScreenRect().IsEmpty;
-    internal int OverflowCount => _callbacks.GetOverflowCount();
     internal Action<WindowIdentity> OnSelect => _callbacks.OnSelect;
     internal Action<WindowIdentity> OnClose => _callbacks.OnClose;
-    internal Action OnOverflow => _callbacks.OnOverflow;
+    internal Action<GroupAction> OnGroupAction => _callbacks.OnGroupAction;
     internal PixelRect GetTabScreenRect(int index) => _callbacks.GetTabScreenRect(index);
     internal PixelRect GetCloseScreenRect(int index) => _callbacks.GetCloseScreenRect(index);
-    internal PixelRect GetOverflowScreenRect() => _callbacks.GetOverflowScreenRect();
 
     public StripAutomationHost(nint hwnd, StripAutomationCallbacks callbacks)
     {
         _hwnd = hwnd;
         _callbacks = callbacks;
         _root = new StripRootProvider(this);
-        _overflowButton = new OverflowButtonProvider(this);
+        _overflowButton = new StripButtonProvider(this, GroupAction.ShowAllTabs, "TabStripOverflowButton", () => $"Show {callbacks.GetOverflowCount()} more tabs", callbacks.GetOverflowScreenRect);
+        _addButton = new StripButtonProvider(this, GroupAction.AddWindow, "TabStripAddButton", () => "Add a window to this group", callbacks.GetAddScreenRect);
     }
 
     public void UpdateModel(TabStripViewModel model)
@@ -76,6 +75,7 @@ internal sealed unsafe partial class StripAutomationHost
 
         DisconnectTabs();
         DisconnectProvider(_overflowButton);
+        DisconnectProvider(_addButton);
         DisconnectProvider(_root);
         // Clear Windows UI Automation's internal HWND-to-provider map as documented for teardown.
         _ = PInvoke.UiaReturnRawElementProvider((HWND)_hwnd, default, default, null);
@@ -135,10 +135,7 @@ internal sealed unsafe partial class StripAutomationHost
     {
         int px = (int)Math.Round(x);
         int py = (int)Math.Round(y);
-        if (HasOverflow && _callbacks.GetOverflowScreenRect().Contains(px, py))
-        {
-            return GetComPointer(_overflowButton, IidFragment);
-        }
+        if (VisibleButtons.FirstOrDefault(b => b.ScreenRect.Contains(px, py)) is { } button) { return GetComPointer(button, IidFragment); }
         for (int i = 0; i < _tabs.Count; i++)
         {
             bool isPinned = i < _viewModel.Items.Count && _viewModel.Items[i].IsPinned;

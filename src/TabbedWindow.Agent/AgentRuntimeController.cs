@@ -16,6 +16,8 @@ internal sealed class AgentRuntimeController : IDisposable
     private readonly WorkspaceRestoreCoordinator _workspaces;
     private readonly PickerCoordinator _pickers;
     private readonly InlineTextPromptWindow _prompt = new();
+    private readonly ActivityRecorder _activity;
+    private readonly LastAppWindow _lastApp = new();
     private readonly SystemTrayHost _tray;
     private readonly GlobalHotkeyManager? _hotkeys;
     private readonly AgentIpcHandler _ipcHandler;
@@ -39,25 +41,29 @@ internal sealed class AgentRuntimeController : IDisposable
         _pickers = new PickerCoordinator(host);
         _host = host; _settingsStore = settingsStore; _settings = initialSettings;
         _settingsWarnings = [.. initialWarnings]; _hotkeysEnabled = enableHotkeys; _requestExit = requestExit;
+        _activity = new ActivityRecorder(host);
         _workspaces = new WorkspaceRestoreCoordinator(
             new WorkspaceStore(workspacesPath), (uint)Environment.ProcessId, () => _host.State,
             () => _settings.ExcludedProcesses, _host.IsOnCurrentDesktop, (a, b, act) => _host.AttachPair(a, b, act),
             evt => ApplyWorkspaceEvent(evt));
 
-        _host.OverflowRequested += _pickers.ShowTabList;
+        _host.GroupActionRequested += OnGroupAction;
         _host.RenameTabRequested += PromptRenameTab;
         _host.AutoGroupRuleDisableRequested += DisableAutoGroupRule;
         _host.StateChanged += SyncTrayAndHotkeys;
 
-        _tray = new SystemTrayHost(enableTray, BuildSnapshot, OnTrayCommand, id => _hotkeys?.HandleWmHotkey(id) ?? false, () => _ipcHandler?.DrainOnUiThread());
+        _tray = new SystemTrayHost(enableTray, BuildSnapshot, OnTrayCommand, id => _hotkeys?.HandleWmHotkey(id) ?? false, () => _ipcHandler?.DrainOnUiThread(),
+            (snapshot, x, y) => TrayMenu.Show(snapshot, _host.CurrentVisualOptions, _lastApp.Hwnd, x, y));
         _hotkeys = new GlobalHotkeyManager(_tray.Hwnd, OnHotkeyTriggered);
         _ipcHandler = new AgentIpcHandler(
             _tray.PostIpcWake, _host, _settingsStore, _workspaces,
             () => AgentHostV1Bridge.BuildStatusSnapshot(_host, _settings, AllWarnings()),
             ApplyLiveSettings, ReloadSettings, DisableAutoGroupRule,
-            includeTitles => AgentReleaseBridge.ExportDiagnostics(_host, _settings, AllWarnings(), new DiagnosticsExportOptions(includeTitles)));
+            ExportDiagnostics,
+            readActivity: _activity.ReadAfter);
         if (enableIpc) { _ipcServer = new AgentIpcServer(pipeName ?? AgentIpcProtocol.GetDefaultPipeName(), _ipcHandler.HandleAsync); }
         if (_hotkeysEnabled) { _hotkeys.ApplyConfig(_settings.Hotkeys); }
+        _activity.AddShortcutsInUse(_hotkeys.Conflicts.Count);
         ApplyPopupLook();
         SyncTrayAndHotkeys();
     }
@@ -80,7 +86,7 @@ internal sealed class AgentRuntimeController : IDisposable
     public void ReloadSettings()
     {
         SettingsLoadResult loaded = _settingsStore.LoadOrDefault();
-        if (loaded.UsedFallbackForMalformedFile) { _settingsWarnings = [.. loaded.Warnings]; SyncTrayAndHotkeys(); return; }
+        if (loaded.UsedFallbackForMalformedFile) { _activity.Add(ActivityKind.SettingsFileInvalid); _settingsWarnings = [.. loaded.Warnings]; SyncTrayAndHotkeys(); return; }
         _settingsWarnings = [.. loaded.Warnings];
         ApplyLiveSettings(loaded.Settings);
     }
@@ -89,9 +95,9 @@ internal sealed class AgentRuntimeController : IDisposable
     {
         if (_disposed) { return; }
         _disposed = true;
-        _host.OverflowRequested -= _pickers.ShowTabList; _host.RenameTabRequested -= PromptRenameTab;
+        _host.GroupActionRequested -= OnGroupAction; _host.RenameTabRequested -= PromptRenameTab;
         _host.AutoGroupRuleDisableRequested -= DisableAutoGroupRule; _host.StateChanged -= SyncTrayAndHotkeys;
-        _ipcServer?.Dispose(); _prompt.Dispose(); _pickers.Dispose(); _hotkeys?.Dispose(); _tray.Dispose();
+        _ipcServer?.Dispose(); _prompt.Dispose(); _pickers.Dispose(); _activity.Dispose(); _hotkeys?.Dispose(); _tray.Dispose();
     }
 
     /// <summary>Opens the first-run page, which shows how to group two windows.</summary>
@@ -107,6 +113,7 @@ internal sealed class AgentRuntimeController : IDisposable
         _host.ApplySettings(settings);
         ApplyPopupLook();
         if (_hotkeysEnabled) { _hotkeys?.ApplyConfig(_settings.Hotkeys); }
+        _activity.AddSettingsChanged(_hotkeys?.Conflicts.Count ?? 0);
         SyncTrayAndHotkeys();
     }
 
@@ -130,17 +137,31 @@ internal sealed class AgentRuntimeController : IDisposable
         switch (command)
         {
             case TrayCommand.CommandPalette: ShowCommandPalette(); break;
-            case TrayCommand.GroupWith: _pickers.ShowGroupWith(); break;
+            case TrayCommand.GroupWith: _pickers.ShowGroupWith(_lastApp.Hwnd); break;
             case TrayCommand.SaveWorkspace:
                 if (_host.State.FindLastUsedGroup() is { } toSave) { PromptSaveWorkspace(toSave); }
                 break;
             case TrayCommand.TogglePause: _host.SetPaused(!_host.IsPaused); SyncTrayAndHotkeys(); break;
             case TrayCommand.UngroupAll: _host.UngroupAll(); break;
             case TrayCommand.OpenSettings: OpenSettingsApp(); break;
+            case TrayCommand.OpenActivityLog: OpenSettingsApp("log"); break;
             case TrayCommand.OpenSettingsJson: OpenSettingsFile(); break;
             case TrayCommand.ReloadSettings: ReloadSettings(); break;
             case TrayCommand.ExportDiagnostics: ExportDiagnosticsFromUi(); break;
             case TrayCommand.Exit: _requestExit(); break;
+        }
+    }
+
+    private void OnGroupAction(Guid groupId, GroupAction action, PixelRect anchor)
+    {
+        if (_host.State.FindGroupById(groupId) is not { } group) { return; }
+        switch (action)
+        {
+            case GroupAction.ShowAllTabs: _pickers.ShowTabList(groupId, anchor); break;
+            case GroupAction.AddWindow: _pickers.ShowAddWindow(groupId, anchor); break;
+            case GroupAction.SaveWorkspace: PromptSaveWorkspace(group); break;
+            case GroupAction.OpenAppearance: OpenSettingsApp("appearance"); break;
+            case GroupAction.Ungroup: _host.UngroupGroup(groupId); break;
         }
     }
 
@@ -150,7 +171,7 @@ internal sealed class AgentRuntimeController : IDisposable
         switch (action)
         {
             case HotkeyAction.CommandPalette: ShowCommandPalette(); break;
-            case HotkeyAction.GroupWith: _pickers.ShowGroupWith(); break;
+            case HotkeyAction.GroupWith: ShowGroupWithForForeground(); break;
             case HotkeyAction.NextTab when activeGroup is not null: CycleTab(activeGroup, +1); break;
             case HotkeyAction.PreviousTab when activeGroup is not null: CycleTab(activeGroup, -1); break;
             case HotkeyAction.MoveTabLeft when activeGroup is not null: ShiftActiveTab(activeGroup, -1); break;
@@ -163,9 +184,11 @@ internal sealed class AgentRuntimeController : IDisposable
         }
     }
 
+    private void ShowGroupWithForForeground() => _pickers.ShowGroupWith(WindowInspector.GetForegroundHwnd());
+
     private void ShowCommandPalette() => _pickers.ShowPalette(
         FindActiveForegroundGroup(), _settings.Hotkeys, _workspaces.Store.LoadOrDefault().Document,
-        new PaletteActions(_pickers.ShowGroupWith, (group, id) => PromptRenameTab(group.Id, id), PromptSaveWorkspace, OpenSettingsApp, ReloadSettings, ExportDiagnosticsFromUi));
+        new PaletteActions(ShowGroupWithForForeground, (group, id) => PromptRenameTab(group.Id, id), PromptSaveWorkspace, OpenSettingsApp, ReloadSettings, ExportDiagnosticsFromUi));
 
     private void PromptRenameTab(Guid groupId, WindowIdentity id)
     {
@@ -226,11 +249,22 @@ internal sealed class AgentRuntimeController : IDisposable
         if (!AgentHostV1Bridge.TryLaunchSettings(PipeName, _settingsStore.FilePath, WorkspacesPath, page)) { OpenSettingsFile(); }
     }
 
+    private string ExportDiagnostics(bool includeWindowTitles)
+    {
+        try
+        {
+            string zip = AgentReleaseBridge.ExportDiagnostics(_host, _settings, AllWarnings(), new DiagnosticsExportOptions(includeWindowTitles));
+            _activity.Add(ActivityKind.ReportSaved);
+            return zip;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _activity.Add(ActivityKind.ReportFailed); throw; }
+    }
+
     private void ExportDiagnosticsFromUi()
     {
         try
         {
-            string zip = AgentReleaseBridge.ExportDiagnostics(_host, _settings, AllWarnings(), new DiagnosticsExportOptions(IncludeWindowTitles: false));
+            string zip = ExportDiagnostics(includeWindowTitles: false);
             if (_host.State.FindLastUsedGroup() is { } group && _host.Strips.TryGetValue(group.Id, out ITabStrip? s)) { s.ShowNotice("Problem report saved", 2200); }
             string? dir = Path.GetDirectoryName(zip);
             if (!string.IsNullOrEmpty(dir)) { _ = ShellExecuteW(0, "open", dir, null, null, 1); }
@@ -242,7 +276,7 @@ internal sealed class AgentRuntimeController : IDisposable
     private TabGroup? FindActiveForegroundGroup() => WindowInspector.TryGetIdentity(WindowInspector.GetForegroundHwnd()) is { } win ? _host.State.FindGroupByWindow(win) : null;
     private void CycleTab(TabGroup g, int delta) { int i = Math.Max(0, g.Members.ToList().FindIndex(m => m.Identity == g.ActiveWindow)); _host.RequestSwitch(g.Id, g.Members[(i + delta + g.Members.Count) % g.Members.Count].Identity); }
     private void ShiftActiveTab(TabGroup g, int delta) { int i = Math.Max(0, g.Members.ToList().FindIndex(m => m.Identity == g.ActiveWindow)); int t = Math.Clamp(i + delta, 0, g.Members.Count - 1); if (t != i) { _host.ReorderTab(g.Id, g.ActiveWindow, t); } }
-    private void SyncTrayAndHotkeys() { if (_hotkeysEnabled) { _hotkeys?.SetState(FindActiveForegroundGroup() is not null, _host.IsPaused); } _tray.RefreshStatus(); }
+    private void SyncTrayAndHotkeys() { _lastApp.Observe(WindowInspector.GetForegroundHwnd(), _settings.ExcludedProcesses); if (_hotkeysEnabled) { _hotkeys?.SetState(FindActiveForegroundGroup() is not null, _host.IsPaused); } _tray.RefreshStatus(); }
     private List<string> AllWarnings() => [.. _settingsWarnings, .. (_hotkeys?.Conflicts ?? [])];
     private TrayMenuSnapshot BuildSnapshot() => new(_host.State.Groups.Count, _host.IsPaused, AllWarnings());
 

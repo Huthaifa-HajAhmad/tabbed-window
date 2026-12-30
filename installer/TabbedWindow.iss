@@ -58,11 +58,18 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\TabbedWindow.Agent.exe"; Description: "Launch Tabbed Window now"; Flags: nowait postinstall skipifsilent
+; After an update from inside the app, the app starts again.
+Filename: "{app}\TabbedWindow.Agent.exe"; Flags: nowait skipifnotsilent; Check: IsUpdateFromApp
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
 
 [Code]
+function IsUpdateFromApp: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   DataDir: String;

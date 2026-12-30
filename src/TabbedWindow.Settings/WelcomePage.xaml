@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:TabbedWindow.Settings">
   <ScrollViewer>
-    <StackPanel Style="{StaticResource PageStackStyle}">
+    <local:PageColumn>
       <TextBlock Text="Welcome to Tabbed Window" Style="{StaticResource PageTitleStyle}" />
       <TextBlock Text="Put several windows into one, with a tab for each." Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,12" />
       <local:StripPreview x:Name="Preview" />
@@ -29,6 +29,6 @@
       </local:SettingRow>
 
       <Button Content="Done" Style="{ThemeResource AccentButtonStyle}" MinWidth="120" Margin="0,16,0,0" Click="OnDoneClick" />
-    </StackPanel>
+    </local:PageColumn>
   </ScrollViewer>
 </local:ControllerPage>

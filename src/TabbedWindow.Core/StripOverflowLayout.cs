@@ -21,6 +21,8 @@ public static class StripOverflowLayout
     public const float TabMaxWidthDip = 228f;
     public const float TabGapDip = 2f;
     public const float OverflowButtonWidthDip = 32f;
+    public const float AddButtonWidthDip = 28f;
+    public const float AddButtonMinStripWidthDip = 240f;
     public const float PinnedTabWidthDip = 36f;
     public const float CompactPinnedTabWidthDip = 32f;
     public const float PinnedDividerGapDip = 6f;

@@ -85,10 +85,8 @@ public sealed class DesktopIntegrationTests
 
         (int controlType, List<UiaTabSnapshot> initialTabs) = UiaTestClient.InspectStrip(runner.SingleStripHwnd);
         Assert.Equal((int)Windows.Win32.UI.Accessibility.UIA_CONTROLTYPE_ID.UIA_TabControlTypeId, controlType);
-        Assert.Equal(2, initialTabs.Count);
-        Assert.Equal("Tab One", initialTabs[0].Name);
+        Assert.Equal(["Tab One", "Tab Two", "Add a window to this group"], initialTabs.Select(t => t.Name));
         Assert.True(initialTabs[0].IsSelected);
-        Assert.Equal("Tab Two", initialTabs[1].Name);
         Assert.False(initialTabs[1].IsSelected);
 
         _ = UiaTestClient.InspectStrip(runner.SingleStripHwnd, selectTabName: "Tab Two");

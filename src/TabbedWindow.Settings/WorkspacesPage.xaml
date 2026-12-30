@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:TabbedWindow.Settings">
   <ScrollViewer>
-    <StackPanel Style="{StaticResource PageStackStyle}">
+    <local:PageColumn>
       <TextBlock Text="Workspaces" Style="{StaticResource PageTitleStyle}" />
       <TextBlock Text="A workspace remembers the apps in a group, so you can open the same group again later." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,12" />
 
@@ -35,6 +35,6 @@
           </StackPanel>
         </StackPanel>
       </Border>
-    </StackPanel>
+    </local:PageColumn>
   </ScrollViewer>
 </local:ControllerPage>

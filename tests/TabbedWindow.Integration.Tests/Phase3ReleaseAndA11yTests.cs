@@ -22,7 +22,7 @@ public sealed class Phase3ReleaseAndA11yTests
             using DispatcherQueueHost dispatcher = new();
             using NativeStripWindow strip = new(dispatcher, new PixelRect(120, 120, 440, 156), 96, BackdropTier.SolidThemed);
             bool overflowTriggered = false;
-            strip.OverflowRequested += _ => overflowTriggered = true;
+            strip.GroupActionRequested += (action, _) => overflowTriggered = action == GroupAction.ShowAllTabs;
 
             List<TabStripItem> items = [];
             for (int i = 0; i < 6; i++)
@@ -47,7 +47,7 @@ public sealed class Phase3ReleaseAndA11yTests
             Assert.Null(error);
             Assert.Equal("TabbedWindowStripRoot", audit.RootAutomationId);
             Assert.True(audit.OverflowButtonInvoked, "Expected TabStripOverflowButton to expose IInvokeProvider.");
-            Assert.True(overflowTriggered, "Invoking UIA overflow button must raise OverflowRequested.");
+            Assert.True(overflowTriggered, "Invoking UIA overflow button must ask for all tabs.");
         });
     }
 

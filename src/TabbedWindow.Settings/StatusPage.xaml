@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:TabbedWindow.Settings">
   <ScrollViewer>
-    <StackPanel Style="{StaticResource PageStackStyle}">
+    <local:PageColumn>
       <TextBlock Text="Status" Style="{StaticResource PageTitleStyle}" />
 
       <local:SettingRow x:Name="SummaryRow" Margin="0,12,0,0">
@@ -33,6 +33,6 @@
       <local:SettingRow x:Name="ReportFolderRow" Header="Saved reports">
         <Button Content="Open folder" Click="OnOpenDiagnosticsFolderClick" />
       </local:SettingRow>
-    </StackPanel>
+    </local:PageColumn>
   </ScrollViewer>
 </local:ControllerPage>

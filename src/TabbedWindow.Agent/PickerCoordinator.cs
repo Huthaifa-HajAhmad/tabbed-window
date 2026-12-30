@@ -40,15 +40,40 @@ internal sealed class PickerCoordinator : IDisposable
             centered: true);
     }
 
-    public void ShowGroupWith()
+    public void ShowGroupWith(nint activeHwnd)
     {
         if (_host.IsPaused) { return; }
-        nint activeHwnd = WindowInspector.GetForegroundHwnd();
         if (WindowInspector.TryGetIdentity(activeHwnd) is not { } activeId || !_host.IsGroupEligible(activeHwnd)) { return; }
+        PixelRect anchor = WindowInspector.TryGetExtendedFrameBounds(activeHwnd) ?? s_fallbackAnchor;
+        ShowWindowList(activeId, anchor, centered: true, "Group this window with…", chosen =>
+        {
+            if (!IsSameWindow(activeId)) { return false; }
+            _host.AttachPair(chosen.Hwnd, activeId.Hwnd, activateIncoming: true);
+            return true;
+        });
+    }
 
+    /// <summary>Lists the windows that can join this group. The chosen window becomes its last tab.</summary>
+    public void ShowAddWindow(Guid groupId, PixelRect anchor)
+    {
+        if (_host.State.FindGroupById(groupId) is not { } group) { return; }
+        if (_host.IsPaused) { _host.Strips[groupId].ShowNotice("Grouping is paused"); return; }
+        ShowWindowList(group.ActiveWindow, anchor, centered: false, "Add a window to this group", chosen =>
+        {
+            if (_host.State.FindGroupById(groupId) is not { } current) { return false; }
+            // A minimized window joins in the background. The switch then restores it, puts it in place and shows it.
+            _host.AttachPair(current.ActiveWindow.Hwnd, chosen.Hwnd, activateIncoming: !WindowInspector.IsWindowMinimized(chosen.Hwnd));
+            _host.RequestSwitch(groupId, chosen);
+            return true;
+        });
+    }
+
+    private void ShowWindowList(WindowIdentity forWindow, PixelRect anchor, bool centered, string title, Func<WindowIdentity, bool> onChosen)
+    {
+        nint foreground = WindowInspector.GetForegroundHwnd();
         Dictionary<string, WindowIdentity> targets = [];
         List<PickerItem> items = [];
-        foreach (GroupableWindowInfo window in _host.GetGroupableCandidates(activeHwnd))
+        foreach (GroupableWindowInfo window in _host.GetGroupableCandidates(forWindow.Hwnd))
         {
             string key = window.Identity.Hwnd.ToString(CultureInfo.InvariantCulture);
             targets[key] = window.Identity;
@@ -56,15 +81,9 @@ internal sealed class PickerCoordinator : IDisposable
             items.Add(new PickerItem(key, string.IsNullOrWhiteSpace(window.Title) ? app : window.Title, app, Section: "Open windows", Icon: () => _host.GetIcon(window.Identity.Hwnd)));
         }
 
-        PixelRect anchor = WindowInspector.TryGetExtendedFrameBounds(activeHwnd) ?? s_fallbackAnchor;
-        _picker.Show(anchor, WindowInspector.GetWindowDpi(activeHwnd), "Group this window with…", items, activeHwnd, StillSameWindow(activeHwnd),
-            chosen =>
-            {
-                if (!targets.TryGetValue(chosen.Id, out WindowIdentity target) || !IsSameWindow(target) || !IsSameWindow(activeId)) { return false; }
-                _host.AttachPair(target.Hwnd, activeId.Hwnd, activateIncoming: true);
-                return true;
-            },
-            centered: true, emptyText: items.Count == 0 ? "No other window can join right now" : "No matches");
+        _picker.Show(anchor, WindowInspector.GetWindowDpi(forWindow.Hwnd), title, items, foreground, StillSameWindow(foreground),
+            chosen => targets.TryGetValue(chosen.Id, out WindowIdentity target) && IsSameWindow(target) && onChosen(target),
+            centered: centered, emptyText: items.Count == 0 ? "No other window can join right now" : "No matches");
     }
 
     public void ShowTabList(Guid groupId, PixelRect anchor)

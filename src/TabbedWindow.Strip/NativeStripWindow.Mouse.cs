@@ -14,13 +14,13 @@ public sealed unsafe partial class NativeStripWindow
         switch (msg)
         {
             case WmMouseMove: HandleMouseMove(lParam); return true;
-            case WmMouseLeave: _trackingLeave = false; _renderer.SetHover(-1, false, false); return true;
+            case WmMouseLeave: _trackingLeave = false; _renderer.SetHover(StripHitResult.Nothing); return true;
             case WmLButtonDown: HandleLeftDown(lParam); return true;
             case WmLButtonUp: HandleLeftUp(lParam); return true;
             case WmRButtonUp: HandleRightUp(lParam); return true;
             case WmMButtonDown: HandleMiddleDown(lParam); return true;
             case WmMButtonUp: HandleMiddleUp(lParam); return true;
-            case WmLButtonDblClk: MaximizeToggleRequested?.Invoke(); return true;
+            case WmLButtonDblClk: HandleDoubleClick(lParam); return true;
             case WmCaptureChanged: HandleCaptureChanged(); return true;
             default: return false;
         }
@@ -48,8 +48,7 @@ public sealed unsafe partial class NativeStripWindow
             if (_drag.UpdateTabDrag(x, y, _renderer.CurrentOverflow, _viewModel.Items.Count, _renderer.Metrics, pinned, pinCount)) { _renderer.SetReorderInsertIndex(_drag.ReorderInsertIndex); }
             return;
         }
-        StripHitResult hit = _renderer.HitTest(x, y);
-        _renderer.SetHover(hit.TabIndex, hit.IsCloseButton, hit.IsOverflowButton);
+        _renderer.SetHover(_renderer.HitTest(x, y));
     }
 
     private void HandleLeftDown(LPARAM lParam)
@@ -57,12 +56,33 @@ public sealed unsafe partial class NativeStripWindow
         (int x, int y) = UnpackPoint(lParam);
         _drag.StartX = x; _drag.StartY = y; _renderer.CancelHoverPreview();
         StripHitResult hit = _renderer.HitTest(x, y);
-        if (hit.IsOverflowButton) { OverflowRequested?.Invoke(GetOverflowButtonScreenRect()); return; }
+        if (TryPressButton(hit)) { return; }
         if (hit.IsEmptySpace) { _drag.DraggingEmpty = true; _drag.DragEventStarted = false; PInvoke.SetCapture((HWND)_hwnd); return; }
         if (hit.TabIndex < 0 || hit.TabIndex >= _viewModel.Items.Count) { return; }
         if (hit.IsCloseButton) { _drag.PressedCloseIndex = hit.TabIndex; PInvoke.SetCapture((HWND)_hwnd); return; }
         _drag.PressedTabIndex = hit.TabIndex; PInvoke.SetCapture((HWND)_hwnd);
         if (_viewModel.Items[hit.TabIndex].IsActive) { TabSelected?.Invoke(_viewModel.Items[hit.TabIndex].Identity); }
+    }
+
+    private bool TryPressButton(StripHitResult hit)
+    {
+        if (hit.IsOverflowButton) { RequestGroupAction(GroupAction.ShowAllTabs); }
+        else if (hit.IsAddButton) { RequestGroupAction(GroupAction.AddWindow); }
+        return hit.IsOverflowButton || hit.IsAddButton;
+    }
+
+    // Windows reports a fast second click as a double click. On a button it is just another click.
+    private void HandleDoubleClick(LPARAM lParam)
+    {
+        (int x, int y) = UnpackPoint(lParam);
+        if (!TryPressButton(_renderer.HitTest(x, y))) { MaximizeToggleRequested?.Invoke(); }
+    }
+
+    private void RequestGroupAction(GroupAction action, PixelRect? anchor = null)
+    {
+        _renderer.CancelHoverPreview();
+        if (action == GroupAction.ToggleMaximize) { MaximizeToggleRequested?.Invoke(); return; }
+        GroupActionRequested?.Invoke(action, anchor ?? (action == GroupAction.ShowAllTabs ? GetOverflowButtonScreenRect() : GetAddButtonScreenRect()));
     }
 
     private void HandleLeftUp(LPARAM lParam)
@@ -123,10 +143,19 @@ public sealed unsafe partial class NativeStripWindow
     {
         (int x, int y) = UnpackPoint(lParam);
         StripHitResult hit = _renderer.HitTest(x, y);
-        if (hit.TabIndex < 0 || hit.TabIndex >= _viewModel.Items.Count) { return; }
-        TabStripItem item = _viewModel.Items[hit.TabIndex];
+        if (_viewModel.Items.Count == 0) { return; }
         System.Drawing.Point pt = new(x, y); PInvoke.ClientToScreen((HWND)_hwnd, &pt); _renderer.CancelHoverPreview();
-        if (StripTabContextMenu.Show(_hwnd, pt.X, pt.Y, item) is { } chosen) { TabContextActionRequested?.Invoke(item.Identity, chosen.Action, chosen.Argument); }
+        if (hit.TabIndex < 0 || hit.TabIndex >= _viewModel.Items.Count) { ShowGroupMenu(pt.X, pt.Y); return; }
+        TabStripItem item = _viewModel.Items[hit.TabIndex];
+        if (StripTabContextMenu.Show(_visualOptions, TitleBarColor, pt.X, pt.Y, item) is { } chosen && !_disposed) { TabContextActionRequested?.Invoke(item.Identity, chosen.Action, chosen.Argument); }
+    }
+
+    // A menu stays open for as long as the user likes. The group, and with it this strip, can end meanwhile.
+    // Popups that follow from this menu open where the user clicked.
+    private void ShowGroupMenu(int screenX, int screenY)
+    {
+        PixelRect anchor = StripWindowInterop.ToScreenRect(_hwnd, new PixelRect(0, 0, _widthPx, _heightPx)) with { Left = screenX, Right = screenX + 1 };
+        if (StripGroupMenu.Show(_visualOptions, TitleBarColor, screenX, screenY, _viewModel) is { } action && !_disposed) { RequestGroupAction(action, anchor); }
     }
 
     private void HandleEmptyDragMove(int clientX, int clientY)

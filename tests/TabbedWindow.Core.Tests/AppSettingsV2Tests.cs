@@ -127,4 +127,15 @@ public sealed class AppSettingsV2Tests
         Assert.Equal(TabStripStyle.Compact, result.Settings.TabStyle);
         Assert.Single(result.Warnings);
     }
+
+    [Fact]
+    public void Validate_EmptyRule_WarnsWithoutItsName()
+    {
+        // Problem reports contain the warnings. The name of a rule can be private.
+        AppSettings raw = AppSettings.Default with { AutoGroupingRules = [new AutoGroupingRule(Guid.NewGuid(), "Secret client", true, null, null)] };
+
+        SettingsValidationResult result = AppSettingsValidator.Validate(raw);
+
+        Assert.DoesNotContain("Secret client", Assert.Single(result.Warnings), StringComparison.Ordinal);
+    }
 }

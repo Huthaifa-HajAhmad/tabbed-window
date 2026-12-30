@@ -41,13 +41,20 @@ public sealed record TabLook(
     int MaxTabWidthDips = 228,
     int TextSizeDips = 12,
     bool ShowIcons = true,
-    CloseButtonVisibility CloseButton = CloseButtonVisibility.ActiveAndHovered)
+    CloseButtonVisibility CloseButton = CloseButtonVisibility.ActiveAndHovered,
+    bool ShowAddButton = true)
 {
     public const int MaxCornerRadiusDips = 12;
     public const int MinTabWidthDips = 140;
     public const int LargestTabWidthDips = 360;
     public const int MinTextSizeDips = 11;
     public const int MaxTextSizeDips = 15;
+
+    /// <summary>
+    /// In the Blended style, Classic takes the color of the app's title bar. Every other theme is a color
+    /// that the user chose, so it wins over the title bar.
+    /// </summary>
+    public bool FollowsTitleBar => Theme == ColorTheme.Classic;
 
     public bool IsLight(bool windowsIsLight) => Mode switch
     {

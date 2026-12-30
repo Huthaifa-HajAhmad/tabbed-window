@@ -34,7 +34,9 @@ public sealed partial class SettingRow : ContentControl
         HideEmptyDescription();
 
         // Screen readers read this name when the control on the right gets the focus.
-        if (Content is DependencyObject control && string.IsNullOrEmpty(AutomationProperties.GetName(control)))
+        // A button already has its own text as its name, so it gets only the explanation.
+        if (Content is Button { Content: string } button) { AutomationProperties.SetHelpText(button, $"{Header}. {Description}"); }
+        else if (Content is DependencyObject control && string.IsNullOrEmpty(AutomationProperties.GetName(control)))
         {
             AutomationProperties.SetName(control, Header);
             AutomationProperties.SetHelpText(control, Description);

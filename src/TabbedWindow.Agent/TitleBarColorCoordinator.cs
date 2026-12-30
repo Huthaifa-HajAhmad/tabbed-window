@@ -5,7 +5,7 @@ using TabbedWindow.Strip;
 namespace TabbedWindow.Agent;
 
 /// <summary>
-/// Keeps the color of each strip equal to the title bar of its active window. Only the Blended style needs this.
+/// Keeps the color of each strip equal to the title bar of its active window. Only the Blended style with the theme Classic needs this.
 /// It reads the colors shortly after another window comes to the front, and then every two seconds.
 /// </summary>
 internal sealed class TitleBarColorCoordinator
@@ -16,9 +16,9 @@ internal sealed class TitleBarColorCoordinator
     private nint _front;
     private long _nextReadTickMs;
 
-    public void Tick(AppState state, IReadOnlyDictionary<Guid, ITabStrip> strips, TabStripStyle style)
+    public void Tick(AppState state, IReadOnlyDictionary<Guid, ITabStrip> strips, StripVisualOptions options)
     {
-        if (style != TabStripStyle.Blended) { return; }
+        if (options.TabStyle != TabStripStyle.Blended || !options.Look.FollowsTitleBar) { return; }
         long now = Environment.TickCount64;
         nint front = WindowInspector.GetForegroundHwnd();
         if (front != _front) { _front = front; _nextReadTickMs = now + FirstReadDelayMs; }

@@ -15,6 +15,7 @@
     <NavigationView
         x:Name="NavView"
         Grid.Row="1"
+        CompactModeThresholdWidth="0"
         ExpandedModeThresholdWidth="840"
         IsBackButtonVisible="Collapsed"
         IsSettingsVisible="False"
@@ -35,6 +36,9 @@
         </NavigationViewItem>
         <NavigationViewItem Content="Status" Tag="status">
           <NavigationViewItem.Icon><FontIcon Glyph="&#xE946;" /></NavigationViewItem.Icon>
+        </NavigationViewItem>
+        <NavigationViewItem Content="Activity log" Tag="log">
+          <NavigationViewItem.Icon><FontIcon Glyph="&#xE81C;" /></NavigationViewItem.Icon>
         </NavigationViewItem>
       </NavigationView.MenuItems>
       <NavigationView.FooterMenuItems>

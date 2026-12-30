@@ -15,7 +15,7 @@ public sealed class SettingsController
     private readonly WorkspaceStore _workspaceStore;
     private readonly StartupRegistration _startup = new();
     private readonly CrashLogStore _crashLogs = new();
-    private readonly AgentIpcClient _ipc;
+    public AgentIpcClient Ipc { get; }
     private readonly bool _hasExplicitPipe;
     private readonly EditQueue _queue = new(); // Without it, a slow old answer could replace a newer edit.
 
@@ -40,7 +40,7 @@ public sealed class SettingsController
         _settingsStore = new SettingsStore(options.SettingsPath);
         _workspaceStore = new WorkspaceStore(options.WorkspacesPath);
         _hasExplicitPipe = !string.IsNullOrWhiteSpace(options.PipeName);
-        _ipc = new AgentIpcClient(options.PipeName ?? AgentIpcProtocol.GetDefaultPipeName());
+        Ipc = new AgentIpcClient(options.PipeName ?? AgentIpcProtocol.GetDefaultPipeName());
     }
 
     public Task RefreshAsync()
@@ -82,7 +82,7 @@ public sealed class SettingsController
         LastCrashSummary = _crashLogs.TryGetLatestSummary();
         LastError = null;
 
-        IpcResponse statusReply = await _ipc.SendAsync(new IpcRequest(IpcActions.GetStatus), timeoutMs: 1200);
+        IpcResponse statusReply = await Ipc.SendAsync(new IpcRequest(IpcActions.GetStatus), timeoutMs: 1200);
         if (statusReply.Ok && statusReply.Status is { } status)
         {
             IsConnected = true;
@@ -98,7 +98,7 @@ public sealed class SettingsController
         }
 
         IpcResponse wsReply = IsConnected
-            ? await _ipc.SendAsync(new IpcRequest(IpcActions.GetWorkspaces), timeoutMs: 1200)
+            ? await Ipc.SendAsync(new IpcRequest(IpcActions.GetWorkspaces), timeoutMs: 1200)
             : new IpcResponse(false);
         if (wsReply.Ok && wsReply.Workspaces is { } doc)
         {
@@ -112,7 +112,7 @@ public sealed class SettingsController
     {
         if (IsConnected || _hasExplicitPipe)
         {
-            IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.ApplySettings, Settings: settings));
+            IpcResponse reply = await Ipc.SendAsync(new IpcRequest(IpcActions.ApplySettings, Settings: settings));
             if (reply.Ok && reply.Status is { } status)
             {
                 IsConnected = true;
@@ -146,7 +146,7 @@ public sealed class SettingsController
     public async Task SaveActiveWorkspaceAsync(string name, Guid? groupId = null)
     {
         if (string.IsNullOrWhiteSpace(name)) { LastError = "Enter a workspace name first."; StateChanged?.Invoke(); return; }
-        IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.SaveActiveWorkspace, TargetId: groupId, Name: name.Trim()));
+        IpcResponse reply = await Ipc.SendAsync(new IpcRequest(IpcActions.SaveActiveWorkspace, TargetId: groupId, Name: name.Trim()));
         if (reply.Ok && reply.Workspaces is { } doc) { Workspaces = doc; LastError = null; }
         else { LastError = reply.Error ?? "Start Tabbed Window and group some windows first."; }
         StateChanged?.Invoke();
@@ -154,7 +154,7 @@ public sealed class SettingsController
 
     public async Task<WorkspaceRestorePlan?> PreviewWorkspaceRestoreAsync(Guid workspaceId)
     {
-        IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.PreviewWorkspaceRestore, TargetId: workspaceId));
+        IpcResponse reply = await Ipc.SendAsync(new IpcRequest(IpcActions.PreviewWorkspaceRestore, TargetId: workspaceId));
         if (reply.Ok && reply.RestorePlan is { } plan) { LastError = null; return plan; }
         LastError = reply.Error ?? "Start Tabbed Window first, then open the workspace again.";
         StateChanged?.Invoke();
@@ -163,7 +163,7 @@ public sealed class SettingsController
 
     public async Task RestoreWorkspaceAsync(Guid workspaceId, IReadOnlyList<int> launchIndices)
     {
-        IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.RestoreWorkspace, TargetId: workspaceId, LaunchEntryIndices: launchIndices));
+        IpcResponse reply = await Ipc.SendAsync(new IpcRequest(IpcActions.RestoreWorkspace, TargetId: workspaceId, LaunchEntryIndices: launchIndices));
         if (reply.Ok && reply.Status is { } status) { AgentStatus = status; LastError = null; }
         else { LastError = reply.Error ?? "The workspace could not be opened."; }
         StateChanged?.Invoke();
@@ -173,7 +173,7 @@ public sealed class SettingsController
     {
         if (IsConnected)
         {
-            IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.DeleteWorkspace, TargetId: workspaceId));
+            IpcResponse reply = await Ipc.SendAsync(new IpcRequest(IpcActions.DeleteWorkspace, TargetId: workspaceId));
             if (reply.Ok && reply.Workspaces is { } doc) { Workspaces = doc; StateChanged?.Invoke(); return; }
         }
 
@@ -185,7 +185,7 @@ public sealed class SettingsController
     {
         if (IsConnected)
         {
-            IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.SetStartupState, Flag: enabled));
+            IpcResponse reply = await Ipc.SendAsync(new IpcRequest(IpcActions.SetStartupState, Flag: enabled));
             if (reply.Ok && reply.StartupEnabled is { } actual) { StartWithWindows = actual; LastError = null; StateChanged?.Invoke(); return; }
         }
         try
@@ -214,7 +214,7 @@ public sealed class SettingsController
     {
         if (IsConnected)
         {
-            IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.CheckForUpdates), timeoutMs: 18000);
+            IpcResponse reply = await Ipc.SendAsync(new IpcRequest(IpcActions.CheckForUpdates), timeoutMs: 18000);
             if (reply.UpdateCheck is { } check) { LastUpdateCheck = check; StateChanged?.Invoke(); return; }
         }
         using UpdateChecker checker = new();
@@ -226,7 +226,7 @@ public sealed class SettingsController
     {
         if (IsConnected)
         {
-            IpcResponse reply = await _ipc.SendAsync(new IpcRequest(IpcActions.ExportDiagnostics, Flag: includeWindowTitles), timeoutMs: 8000);
+            IpcResponse reply = await Ipc.SendAsync(new IpcRequest(IpcActions.ExportDiagnostics, Flag: includeWindowTitles), timeoutMs: 8000);
             if (reply.Ok && !string.IsNullOrWhiteSpace(reply.DiagnosticsZipPath)) { LastDiagnosticsZipPath = reply.DiagnosticsZipPath; LastError = null; StateChanged?.Invoke(); return; }
         }
         try
@@ -281,7 +281,7 @@ public sealed class SettingsController
 
     private async Task SendActionNowAsync(string action, Guid? targetId, int edit)
     {
-        IpcResponse reply = await _ipc.SendAsync(new IpcRequest(action, TargetId: targetId));
+        IpcResponse reply = await Ipc.SendAsync(new IpcRequest(action, TargetId: targetId));
         if (reply.Ok && reply.Status is { } status)
         {
             IsConnected = true;

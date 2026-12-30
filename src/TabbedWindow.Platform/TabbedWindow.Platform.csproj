@@ -8,6 +8,10 @@
     <ProjectReference Include="..\TabbedWindow.Core\TabbedWindow.Core.csproj" />
     <PackageReference Include="Microsoft.Windows.CsWin32" PrivateAssets="all" />
   </ItemGroup>
+  <!-- The name on the certificate that signs our installers. A build without it never installs updates by itself. -->
+  <ItemGroup Condition="'$(TrustedPublisher)' != ''">
+    <AssemblyMetadata Include="TrustedPublisher" Value="$(TrustedPublisher)" />
+  </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="..\..\assets\icon.ico" LogicalName="icon.ico" />
     <EmbeddedResource Include="..\..\assets\icon-paused.ico" LogicalName="icon-paused.ico" />

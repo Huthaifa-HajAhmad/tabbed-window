@@ -25,8 +25,8 @@ Redirect full command output to `artifacts/logs/<name>.log` and inspect exit cod
 - [ ] Review [docs/compatibility-matrix.md](compatibility-matrix.md) against the latest OS build tested.
 - [ ] Confirm default exclusions (`explorer.exe`, `WindowsTerminal.exe`, `Notepad.exe`) and browser allow-by-default (`msedge.exe`, `chrome.exe`, `firefox.exe`).
 - [ ] Confirm elevated windows and shell infrastructure windows (`Progman`, `Shell_TrayWnd`) fail closed.
-- [ ] Confirm UIA tree audit (`Tab`, `TabItem`, `Close`, `Overflow` button, `AutomationId`, `IsOffscreen`, notification events) and Settings page accessible names pass.
-- [ ] Spot-check Narrator + High Contrast mode on strip, Command Palette, hover preview, and all 5 Settings pages.
+- [ ] Confirm UIA tree audit (`Tab`, `TabItem`, `Close`, add and `Overflow` buttons, `AutomationId`, `IsOffscreen`, notification events) and Settings page accessible names pass.
+- [ ] Spot-check Narrator + High Contrast mode on strip, Command Palette, hover preview, and all 7 Settings pages.
 
 ## 4. Packaging, Code Signing & SmartScreen
 - [ ] Run `scripts/build-release.ps1 -Version X.Y.Z` (with `-Sign -RequireSigning` for public releases):
@@ -39,6 +39,7 @@ Redirect full command output to `artifacts/logs/<name>.log` and inspect exit cod
     1. `TW_SIGN_CERT_PFX_BASE64` + `TW_SIGN_CERT_PASSWORD` (OV/EV certificate),
     2. `TW_SIGN_THUMBPRINT` (local certificate store / HSM), or
     3. `TW_TRUSTED_SIGNING_METADATA` + `TW_TRUSTED_SIGNING_DLIB` (Azure Trusted Signing).
+  - Set the repository variable `TW_TRUSTED_PUBLISHER` (or pass `-TrustedPublisher`) to the exact name on the certificate. Without it, the app opens the download page and installs nothing.
   - Verify `signtool verify /pa /all` passes for `TabbedWindow.Agent.exe`, `TabbedWindow.Settings.exe`, and `TabbedWindow-X.Y.Z-win-x64-setup.exe`.
   - Note: Unsigned dev builds are clearly labeled `UNSIGNED DEVELOPMENT BUILD` and will be rejected by the fail-closed auto-updater and trigger Windows SmartScreen warnings.
 
@@ -46,12 +47,13 @@ Redirect full command output to `artifacts/logs/<name>.log` and inspect exit cod
 - [ ] Silent install (`TabbedWindow-X.Y.Z-win-x64-setup.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=<isolated>`) succeeds with zero UAC prompt.
 - [ ] Default `Start with Windows` task is unchecked (HKCU `Run\TabbedWindow` absent unless selected).
 - [ ] Launched `TabbedWindow.Agent.exe` opens co-located `TabbedWindow.Settings.exe` cleanly.
+- [ ] Update from inside the app: with the previous signed version installed, **Settings → Status → Install update** installs the new one and starts it again.
 - [ ] Confirm `StagedUpdateApplier` rollback test passes (bad update restores prior version intact).
 - [ ] Silent uninstall removes binaries, shortcuts, and HKCU `Run\TabbedWindow`; interactive uninstall prompts before deleting `%LOCALAPPDATA%\TabbedWindow`.
 
 ## 6. Publish GitHub Release
 - [ ] Push annotated tag `vX.Y.Z` to `origin/master`.
-- [ ] Upload all four release assets to the GitHub Release:
+- [ ] Check that the workflow made a draft GitHub Release with all four files, then publish the draft:
   1. `TabbedWindow-X.Y.Z-win-x64-setup.exe`
   2. `TabbedWindow-X.Y.Z-win-x64-portable.zip`
   3. `SHA256SUMS.txt`

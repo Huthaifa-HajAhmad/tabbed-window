@@ -13,6 +13,12 @@ internal readonly record struct StripMetrics(int WidthPx, int HeightPx, uint Dpi
     public int PadPx => (int)Math.Round(Pad);
     public float Gap => StripOverflowLayout.TabGapDip * Scale;
 
+    /// <summary>A very narrow strip needs all its room for the tabs.</summary>
+    public bool ShowsAddButton => Look.ShowAddButton && WidthPx >= StripOverflowLayout.AddButtonMinStripWidthDip * Scale;
+
+    /// <summary>The part of the width that tabs and the overflow button share. The add button gets the rest.</summary>
+    public int TabAreaPx => ShowsAddButton ? WidthPx - (int)Math.Ceiling((StripOverflowLayout.AddButtonWidthDip * Scale) + Gap) : WidthPx;
+
     /// <summary>Connected tabs reach the bottom edge, so they meet the window below.</summary>
     public int TabBottomPx => Style == TabStripStyle.Connected ? HeightPx : HeightPx - PadPx;
 

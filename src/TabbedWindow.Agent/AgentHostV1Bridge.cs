@@ -42,7 +42,8 @@ internal static class AgentHostV1Bridge
                 member.IsUnresponsive,
                 member.IsPinned,
                 member.AccentColorHex,
-                member.AutoGroupedRuleName);
+                member.AutoGroupedRuleName,
+                strip.TitleBarColor);
             preview.Show(info, hit.TabScreenRect, member.Dpi);
             return;
         }

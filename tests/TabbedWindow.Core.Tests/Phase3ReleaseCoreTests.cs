@@ -127,6 +127,24 @@ public sealed class Phase3ReleaseCoreTests
     }
 
     [Fact]
+    public void DiagnosticsRedactor_RemovesRuleNames_BecauseARuleWithoutANameIsNamedAfterItsTitleFilter()
+    {
+        AppSettings settings = AppSettingsValidator.Validate(AppSettings.Default with
+        {
+            AutoGroupingRules = [new AutoGroupingRule(Guid.NewGuid(), "", true, null, "Salary 2026")]
+        }).Settings;
+        DiagnosticsTabEntry tab = new(1, "code.exe", "Salary 2026.xlsx", true, false, false, null, "Salary 2026");
+        DiagnosticsGroupEntry group = new(Guid.NewGuid(), GroupDisplayMode.Normal, [tab, tab with { AutoGroupedRuleName = null }]);
+
+        AppSettings cleanSettings = DiagnosticsRedactor.SanitizeSettings(settings, includeWindowTitles: false);
+        IReadOnlyList<DiagnosticsTabEntry> cleanTabs = DiagnosticsRedactor.SanitizeGroups([group], includeWindowTitles: false)[0].Tabs;
+
+        Assert.DoesNotContain("Salary", cleanSettings.AutoGroupingRules![0].ToString());
+        Assert.DoesNotContain("Salary", cleanTabs[0].ToString());
+        Assert.Null(cleanTabs[1].AutoGroupedRuleName);
+    }
+
+    [Fact]
     public void AppSettings_UpdatePolicyDefaultsToManual_AndClampsInvalidValue()
     {
         Assert.Equal(2, AppSettings.CurrentVersion);

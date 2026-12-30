@@ -30,14 +30,14 @@ public sealed unsafe class AuthenticodeVerifier : IUpdatePayloadVerifier
     private const uint X509AndPkcs7Encoding = 0x00010001;
     private static readonly Guid WintrustActionGenericVerifyV2 = new("00AAC56B-CD44-11D0-8CC2-00C04FC295EE");
 
-    private readonly string? _requiredSignerSubstring;
+    private readonly string? _requiredSigner;
 
     /// <summary>
-    /// Creates a fail-closed verifier. Pass <paramref name="requiredSignerSubstring"/> to pin
-    /// the expected leaf Authenticode publisher subject (recommended for signed public releases).
+    /// Creates a fail-closed verifier. With <paramref name="requiredSigner"/>, the file must be signed by exactly this
+    /// certificate name. A part of the name is not enough, because another publisher could have a longer name with it inside.
     /// </summary>
-    public AuthenticodeVerifier(string? requiredSignerSubstring = null) =>
-        _requiredSignerSubstring = string.IsNullOrWhiteSpace(requiredSignerSubstring) ? null : requiredSignerSubstring.Trim();
+    public AuthenticodeVerifier(string? requiredSigner = null) =>
+        _requiredSigner = string.IsNullOrWhiteSpace(requiredSigner) ? null : requiredSigner.Trim();
 
     public PayloadVerificationResult VerifyFile(string filePath, string expectedSha256Hex)
     {
@@ -47,8 +47,7 @@ public sealed unsafe class AuthenticodeVerifier : IUpdatePayloadVerifier
         PayloadVerificationResult sig = VerifyAuthenticode(filePath);
         if (!sig.IsValid) { return sig; }
 
-        if (_requiredSignerSubstring is not null
-            && (sig.SignerSubject is null || !sig.SignerSubject.Contains(_requiredSignerSubstring, StringComparison.OrdinalIgnoreCase)))
+        if (_requiredSigner is not null && !string.Equals(sig.SignerSubject, _requiredSigner, StringComparison.Ordinal))
         {
             return new(false, $"Authenticode signer '{sig.SignerSubject ?? "unknown"}' does not match expected publisher.");
         }

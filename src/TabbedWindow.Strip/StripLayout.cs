@@ -4,9 +4,13 @@ namespace TabbedWindow.Strip;
 
 internal readonly record struct StripHitResult(
     int TabIndex,
-    bool IsCloseButton,
-    bool IsOverflowButton,
-    bool IsEmptySpace);
+    bool IsCloseButton = false,
+    bool IsOverflowButton = false,
+    bool IsAddButton = false,
+    bool IsEmptySpace = false)
+{
+    public static StripHitResult Nothing { get; } = new(-1);
+}
 
 /// <summary>
 /// Pure DIP-to-pixel layout and hit-testing helpers built on <see cref="StripOverflowLayout"/>.
@@ -35,7 +39,7 @@ internal static class StripLayout
         float pinW = m.Style == TabStripStyle.Compact
             ? StripOverflowLayout.CompactPinnedTabWidthDip
             : StripOverflowLayout.PinnedTabWidthDip;
-        return StripOverflowLayout.ComputeWithPinned(items.Count, pinnedCount, activeIndex, scrollOffset, m.WidthPx, m.Dpi, pinW, m.Look.MaxTabWidthDips);
+        return StripOverflowLayout.ComputeWithPinned(items.Count, pinnedCount, activeIndex, scrollOffset, m.TabAreaPx, m.Dpi, pinW, m.Look.MaxTabWidthDips);
     }
 
     public static PixelRect GetVisibleTabRectPixels(int tabIndex, OverflowLayoutResult overflow, StripMetrics m)
@@ -60,7 +64,7 @@ internal static class StripLayout
         int right = (int)Math.Round(left + overflow.TabWidthPx);
         int maxRight = overflow.ShowOverflowButton
             ? GetOverflowButtonRectPixels(overflow, m).Left - (int)Math.Round(gap)
-            : m.WidthPx - pad;
+            : m.TabAreaPx - pad;
         int clampedRight = Math.Min(maxRight, right);
         return clampedRight <= left ? new PixelRect(0, 0, 0, 0) : new PixelRect(left, pad, clampedRight, m.TabBottomPx);
     }
@@ -77,8 +81,19 @@ internal static class StripLayout
         if (!overflow.ShowOverflowButton) { return new PixelRect(0, 0, 0, 0); }
         int pad = m.PadPx;
         int btnW = (int)Math.Round(StripOverflowLayout.OverflowButtonWidthDip * m.Scale);
-        int right = m.WidthPx - pad;
+        int right = m.TabAreaPx - pad;
         return new PixelRect(Math.Max(pad, right - btnW), pad, right, m.HeightPx - pad);
+    }
+
+    /// <summary>The add button follows the last tab, or the overflow button when not all tabs fit.</summary>
+    public static PixelRect GetAddButtonRectPixels(OverflowLayoutResult overflow, StripMetrics m)
+    {
+        if (!m.ShowsAddButton) { return default; }
+        int lastTab = overflow.VisibleCount > 0 ? overflow.VisibleStart + overflow.VisibleCount - 1 : overflow.PinnedVisibleCount - 1;
+        int previousRight = overflow.ShowOverflowButton ? GetOverflowButtonRectPixels(overflow, m).Right : GetVisibleTabRectPixels(lastTab, overflow, m).Right;
+        int left = Math.Max(m.PadPx, previousRight + (int)Math.Round(m.Gap));
+        int right = Math.Min(m.WidthPx - m.PadPx, left + (int)Math.Round(StripOverflowLayout.AddButtonWidthDip * m.Scale));
+        return new PixelRect(left, m.PadPx, right, m.HeightPx - m.PadPx);
     }
 
     public static PixelRect GetCloseRectPixels(PixelRect tab, StripMetrics m)
@@ -117,31 +132,33 @@ internal static class StripLayout
         if (insertIndex < overflow.PinnedVisibleCount)
         {
             float px = pad + (insertIndex * (overflow.PinnedTabWidthPx + gap)) - (gap * 0.5f);
-            return Math.Clamp(px, pad, m.WidthPx - pad);
+            return Math.Clamp(px, pad, m.TabAreaPx - pad);
         }
 
         float origin = GetUnpinnedOriginX(overflow, m);
         int clampedSlot = Math.Clamp(insertIndex - overflow.VisibleStart, 0, overflow.VisibleCount);
         float x = origin + (clampedSlot * (overflow.TabWidthPx + gap)) - (gap * 0.5f);
-        return Math.Clamp(x, pad, m.WidthPx - pad);
+        return Math.Clamp(x, pad, m.TabAreaPx - pad);
     }
 
     public static StripHitResult HitTest(int xPx, int yPx, OverflowLayoutResult overflow, StripMetrics m)
     {
         if (yPx < 0 || yPx >= m.HeightPx || xPx < 0 || xPx >= m.WidthPx)
         {
-            return new StripHitResult(-1, false, false, false);
+            return StripHitResult.Nothing;
         }
 
         if (overflow.ShowOverflowButton && GetOverflowButtonRectPixels(overflow, m).Contains(xPx, yPx))
         {
-            return new StripHitResult(-1, false, true, false);
+            return new StripHitResult(-1, IsOverflowButton: true);
         }
+
+        if (GetAddButtonRectPixels(overflow, m).Contains(xPx, yPx)) { return new StripHitResult(-1, IsAddButton: true); }
 
         for (int i = 0; i < overflow.PinnedVisibleCount; i++)
         {
             PixelRect pin = GetVisibleTabRectPixels(i, overflow, m);
-            if (pin.Contains(xPx, yPx)) { return new StripHitResult(i, false, false, false); }
+            if (pin.Contains(xPx, yPx)) { return new StripHitResult(i); }
         }
 
         for (int i = 0; i < overflow.VisibleCount; i++)
@@ -150,10 +167,10 @@ internal static class StripLayout
             PixelRect tab = GetVisibleTabRectPixels(tabIndex, overflow, m);
             if (!tab.Contains(xPx, yPx)) { continue; }
             PixelRect close = GetCloseRectPixels(tab, m);
-            return new StripHitResult(tabIndex, close.Contains(xPx, yPx), false, false);
+            return new StripHitResult(tabIndex, close.Contains(xPx, yPx));
         }
 
-        return new StripHitResult(-1, false, false, true);
+        return new StripHitResult(-1, IsEmptySpace: true);
     }
 
     private static float GetUnpinnedOriginX(OverflowLayoutResult overflow, StripMetrics m)

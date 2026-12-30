@@ -10,12 +10,12 @@
     </Style>
   </local:ControllerPage.Resources>
   <ScrollViewer>
-    <StackPanel Style="{StaticResource PageStackStyle}">
+    <local:PageColumn>
       <TextBlock Text="Behavior" Style="{StaticResource PageTitleStyle}" />
 
       <TextBlock Text="Grouping" Style="{StaticResource SectionTextStyle}" />
       <local:SettingRow Header="Key to hold while dragging" Description="Hold it while you drag a window onto the top edge of another one. Shift is not offered, because PowerToys FancyZones uses it.">
-        <ComboBox x:Name="ModifierCombo" Width="220" SelectionChanged="OnBehaviorChanged">
+        <ComboBox x:Name="ModifierCombo" Width="256" SelectionChanged="OnBehaviorChanged">
           <ComboBoxItem Content="Ctrl" Tag="Ctrl" />
           <ComboBoxItem Content="Alt" Tag="Alt" />
           <ComboBoxItem Content="Ctrl+Alt" Tag="CtrlAlt" />
@@ -23,7 +23,7 @@
         </ComboBox>
       </local:SettingRow>
       <local:SettingRow Header="Windows of the other tabs" Description="Minimized windows never show behind the active one.">
-        <ComboBox x:Name="InactiveModeCombo" Width="220" SelectionChanged="OnBehaviorChanged">
+        <ComboBox x:Name="InactiveModeCombo" Width="256" SelectionChanged="OnBehaviorChanged">
           <ComboBoxItem Content="Minimized" Tag="AlwaysMinimized" />
           <ComboBoxItem Content="Behind the active window" Tag="Stacked" />
           <ComboBoxItem Content="Behind, minimized on drag" Tag="StackedMinimizeOnDrag" />
@@ -38,7 +38,7 @@
         <ToggleSwitch x:Name="StartWithWindowsToggle" MinWidth="0" Toggled="OnStartWithWindowsToggled" />
       </local:SettingRow>
       <local:SettingRow Header="Look for updates" Description="Tabbed Window only tells you about a new version. You decide when to download it.">
-        <ComboBox x:Name="UpdatePolicyCombo" Width="220" SelectionChanged="OnUpdatePolicyChanged">
+        <ComboBox x:Name="UpdatePolicyCombo" Width="256" SelectionChanged="OnUpdatePolicyChanged">
           <ComboBoxItem Content="Only when I ask" Tag="Manual" />
           <ComboBoxItem Content="Every day" Tag="AutoDaily" />
           <ComboBoxItem Content="Never" Tag="Disabled" />
@@ -88,6 +88,6 @@
           <Button Content="Load again" Click="OnReloadClick" />
         </StackPanel>
       </local:SettingRow>
-    </StackPanel>
+    </local:PageColumn>
   </ScrollViewer>
 </local:ControllerPage>

@@ -2,12 +2,20 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using TabbedWindow.Core;
+using TabbedWindow.Platform;
 
 namespace TabbedWindow.Settings;
 
 public sealed partial class StatusPage : ControllerPage
 {
-    public StatusPage() => InitializeComponent();
+    private readonly bool _canInstall = UpdateInstaller.CanInstall(AppVersionInfo.TrustedPublisher, AppContext.BaseDirectory);
+    private string? _installText; // Stays visible when the page shows new data.
+
+    public StatusPage()
+    {
+        InitializeComponent();
+        if (_canInstall) { DownloadButton.Content = "Install update"; }
+    }
 
     protected override void ShowState()
     {
@@ -45,8 +53,10 @@ public sealed partial class StatusPage : ControllerPage
         UpdateCheckResult? check = Controller.LastUpdateCheck;
         bool isAvailable = check?.UpdateAvailable == true;
         UpdateRow.Header = isAvailable ? $"Version {check!.LatestVersion} is available" : "New versions";
-        UpdateRow.Description = isAvailable
-            ? "Download the installer from the release page and run it. Your settings stay."
+        UpdateRow.Description = _installText is not null ? _installText : isAvailable
+            ? _canInstall
+                ? "Downloads it, checks its signature and installs it. Tabbed Window restarts, and your settings stay."
+                : "Download the installer from the release page and run it. Your settings stay."
             : check?.Message ?? DescribeUpdatePolicy(Controller.CurrentSettings.UpdatePolicy);
         DownloadButton.Visibility = isAvailable ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -108,6 +118,7 @@ public sealed partial class StatusPage : ControllerPage
     private async void OnCheckUpdatesClick(object sender, RoutedEventArgs e)
     {
         CheckUpdatesButton.IsEnabled = false;
+        _installText = null;
         UpdateRow.Description = "Checking…";
         await Controller.CheckForUpdatesAsync();
         CheckUpdatesButton.IsEnabled = true;
@@ -115,6 +126,16 @@ public sealed partial class StatusPage : ControllerPage
 
     private async void OnRefreshClick(object sender, RoutedEventArgs e) => await Controller.RefreshAsync();
     private async void OnExportDiagnosticsClick(object sender, RoutedEventArgs e) => await Controller.ExportDiagnosticsAsync(IncludeTitlesToggle.IsOn);
-    private void OnDownloadClick(object sender, RoutedEventArgs e) => Controller.OpenDownloadPage();
+
+    private async void OnDownloadClick(object sender, RoutedEventArgs e)
+    {
+        if (!_canInstall || Controller.LastUpdateCheck is not { } update) { Controller.OpenDownloadPage(); return; }
+        DownloadButton.IsEnabled = CheckUpdatesButton.IsEnabled = false;
+        UpdateRow.Description = _installText = "Downloading…";
+        string? error = await new UpdateInstaller(AppVersionInfo.TrustedPublisher!).DownloadAndStartAsync(update);
+        DownloadButton.IsEnabled = CheckUpdatesButton.IsEnabled = error is not null;
+        UpdateRow.Description = _installText = error is null ? "The installer is running." : $"The update was not installed. {error}";
+    }
+
     private void OnOpenDiagnosticsFolderClick(object sender, RoutedEventArgs e) => Controller.OpenDiagnosticsFolder();
 }

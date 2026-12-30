@@ -82,6 +82,8 @@ public static class SemVerComparer
 
         string cleaned = raw.Trim();
         if (cleaned.StartsWith('v') || cleaned.StartsWith('V')) { cleaned = cleaned[1..]; }
+        // A version may become part of a file name, so path characters are refused here, also in the parts that are not compared.
+        if (!cleaned.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '+')) { return false; }
         int plusIdx = cleaned.IndexOf('+');
         if (plusIdx >= 0) { cleaned = cleaned[..plusIdx]; }
 

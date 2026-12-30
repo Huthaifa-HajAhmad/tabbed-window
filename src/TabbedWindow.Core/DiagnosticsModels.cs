@@ -81,7 +81,8 @@ public static class DiagnosticsRedactor
         {
             AutoGroupingRule r = rules[i];
             string? title = string.IsNullOrWhiteSpace(r.TitleContains) ? null : RedactedPlaceholder;
-            sanitized.Add(r with { TitleContains = title });
+            // A rule without its own name is named after its title filter, so the name can hold a title too.
+            sanitized.Add(r with { Name = RedactedPlaceholder, TitleContains = title });
         }
 
         return settings with { AutoGroupingRules = sanitized };
@@ -100,7 +101,7 @@ public static class DiagnosticsRedactor
             for (int t = 0; t < grp.Tabs.Count; t++)
             {
                 DiagnosticsTabEntry tab = grp.Tabs[t];
-                tabs.Add(tab with { Title = RedactedPlaceholder });
+                tabs.Add(tab with { Title = RedactedPlaceholder, AutoGroupedRuleName = tab.AutoGroupedRuleName is null ? null : RedactedPlaceholder });
             }
 
             clean.Add(grp with { Tabs = tabs });

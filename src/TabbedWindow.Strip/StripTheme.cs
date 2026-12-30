@@ -25,6 +25,9 @@ internal sealed unsafe class StripTheme
     public StripPalette StripColors { get; private set; } = StripPalette.Create(new TabLook(), null, isLight: true, windowsAccent: null);
     /// <summary>Real title bar color of the active window, once it is known. Only the Blended style uses it.</summary>
     public RgbColor? TitleBarColor { get; set; }
+    /// <summary>True for popups that open directly on the strip. In the Blended style they use the strip's colors too.</summary>
+    public bool MatchesStrip { get; init; }
+    private StripPalette Panel => MatchesStrip && TabStyle == TabStripStyle.Blended ? StripColors : Palette;
     public TabStripStyle TabStyle => Options.TabStyle;
     public TabLook Look => Options.Look;
 
@@ -44,11 +47,7 @@ internal sealed unsafe class StripTheme
 
     public byte GetTintAlpha(BackdropTier tier)
     {
-        if (tier == BackdropTier.SolidThemed || !HasGlass) { return 255; }
-        double t = Options.TintOpacityPercent / 100.0;
-        int min = tier == BackdropTier.BlurredWallpaper ? 95 : 70;
-        int max = tier == BackdropTier.BlurredWallpaper ? 245 : 240;
-        return (byte)Math.Clamp((int)Math.Round(min + ((max - min) * t)), 0, 255);
+        return HasGlass ? TabStripStyles.GetBackgroundAlpha(TabStyle, tier, Options.TintOpacityPercent) : (byte)255;
     }
 
     public Color ParseAccentOrDefault(string? hexOverride)
@@ -95,7 +94,7 @@ internal sealed unsafe class StripTheme
         }
 
         Palette = StripPalette.Create(Look, Options.AccentColorHex, IsLight, ReadWindowsAccent());
-        StripColors = Palette.ForStyle(TabStyle, TitleBarColor ?? StripPalette.GetDefaultTitleBar(IsLight));
+        StripColors = Palette.ForStyle(TabStyle, Look, TitleBarColor ?? StripPalette.GetDefaultTitleBar(IsLight));
     }
 
     public bool HasGlass => TabStyle.HasOwnBackground() && !IsHighContrast && IsTransparencyEnabled;
@@ -121,12 +120,13 @@ internal sealed unsafe class StripTheme
 
     public Color AccentBorder => IsHighContrast ? _hcHighlight : ToColor(StripColors.Accent);
 
-    public Color PanelColor => IsHighContrast ? _hcWindow : ToColor(Palette.ActiveTab);
-    public Color PanelText => IsHighContrast ? _hcWindowText : ToColor(Palette.ActiveText);
-    public Color PanelHintText => IsHighContrast ? _hcWindowText : ToColor(Palette.InactiveText);
-    public Color PanelDivider => IsHighContrast ? _hcWindowText : ToColor(Palette.Border);
-    public Color SelectionFill => IsHighContrast ? _hcHighlight : ToColor(Palette.Selection);
-    public Color SelectionText => IsHighContrast ? _hcHighlightText : ToColor(Palette.ActiveText);
+    public Color PanelColor => IsHighContrast ? _hcWindow : ToColor(Panel.ActiveTab);
+    public Color PanelText => IsHighContrast ? _hcWindowText : ToColor(Panel.ActiveText);
+    public Color PanelHintText => IsHighContrast ? _hcWindowText : ToColor(Panel.InactiveText.WithContrastOn(Panel.ActiveTab, 4.5));
+    public Color PanelDisabledText => IsHighContrast ? _hcGrayText : ToColor(Panel.InactiveText.Mix(Panel.ActiveTab, 0.45));
+    public Color PanelDivider => IsHighContrast ? _hcWindowText : ToColor(Panel.Border);
+    public Color SelectionFill => IsHighContrast ? _hcHighlight : ToColor(Panel.Selection);
+    public Color SelectionText => IsHighContrast ? _hcHighlightText : ToColor(Panel.ActiveText);
 
     public D2D1_COLOR_F DividerColorF => IsHighContrast ? ToD2D(_hcGrayText) : ToD2D(ToColor(StripColors.InactiveText, 90));
 
