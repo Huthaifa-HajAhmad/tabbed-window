@@ -1,0 +1,38 @@
+<local:ControllerPage
+    x:Class="TabbedWindow.Settings.StatusPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:TabbedWindow.Settings">
+  <ScrollViewer>
+    <StackPanel Style="{StaticResource PageStackStyle}">
+      <TextBlock Text="Status" Style="{StaticResource PageTitleStyle}" />
+
+      <local:SettingRow x:Name="SummaryRow" Margin="0,12,0,0">
+        <Button Content="Refresh" Click="OnRefreshClick" />
+      </local:SettingRow>
+      <StackPanel x:Name="WarningsPanel" Spacing="4" />
+
+      <TextBlock Text="Groups" Style="{StaticResource SectionTextStyle}" />
+      <StackPanel x:Name="GroupsPanel" Spacing="4" />
+
+      <TextBlock Text="Updates" Style="{StaticResource SectionTextStyle}" />
+      <local:SettingRow x:Name="UpdateRow">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button x:Name="DownloadButton" Content="Open download page" Style="{ThemeResource AccentButtonStyle}" Visibility="Collapsed" Click="OnDownloadClick" />
+          <Button x:Name="CheckUpdatesButton" Content="Check now" AutomationProperties.Name="Check for updates now" Click="OnCheckUpdatesClick" />
+        </StackPanel>
+      </local:SettingRow>
+
+      <TextBlock Text="Help with a problem" Style="{StaticResource SectionTextStyle}" />
+      <local:SettingRow Header="Problem report" Description="Saves a ZIP file on this computer. Nothing is sent. Window titles and your user folder name are left out.">
+        <Button Content="Save report" Click="OnExportDiagnosticsClick" />
+      </local:SettingRow>
+      <local:SettingRow Header="Include window titles" Description="Titles can show private names, for example of documents.">
+        <ToggleSwitch x:Name="IncludeTitlesToggle" MinWidth="0" />
+      </local:SettingRow>
+      <local:SettingRow x:Name="ReportFolderRow" Header="Saved reports">
+        <Button Content="Open folder" Click="OnOpenDiagnosticsFolderClick" />
+      </local:SettingRow>
+    </StackPanel>
+  </ScrollViewer>
+</local:ControllerPage>

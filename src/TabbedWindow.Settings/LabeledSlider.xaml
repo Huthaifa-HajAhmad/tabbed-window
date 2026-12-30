@@ -1,0 +1,9 @@
+<UserControl
+    x:Class="TabbedWindow.Settings.LabeledSlider"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel Orientation="Horizontal" Spacing="12">
+    <TextBlock x:Name="ValueText" MinWidth="48" TextAlignment="Right" VerticalAlignment="Center" Style="{ThemeResource CaptionTextBlockStyle}" />
+    <Slider x:Name="Track" Width="180" VerticalAlignment="Center" ValueChanged="OnTrackChanged" />
+  </StackPanel>
+</UserControl>

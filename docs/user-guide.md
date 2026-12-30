@@ -1,23 +1,23 @@
-# Windows Tabber — User Guide
+# Tabbed Window — User Guide
 
-Windows Tabber adds a lightweight, native-feeling tab strip above Windows 11 desktop windows while keeping every application independent, visible in the taskbar, and recoverable even if Windows Tabber closes unexpectedly.
+Tabbed Window adds a lightweight, native-feeling tab strip above Windows 11 desktop windows while keeping every application independent, visible in the taskbar, and recoverable even if Tabbed Window closes unexpectedly.
 
 ## Install & Uninstall
 
 ### Per-User Installer (Recommended)
-1. Download `WindowsTabber-<version>-win-x64-setup.exe` from GitHub Releases.
+1. Download `TabbedWindow-<version>-win-x64-setup.exe` from GitHub Releases.
 2. Verify its SHA-256 digest against `SHA256SUMS.txt` if desired.
-3. Run the installer — it installs under `%LOCALAPPDATA%\Programs\WindowsTabber` without administrator prompts.
-4. Optionally check **Start Windows Tabber automatically when I sign in** (unchecked by default) or **Create a desktop shortcut**.
+3. Run the installer — it installs under `%LOCALAPPDATA%\Programs\TabbedWindow` without administrator prompts.
+4. Optionally check **Start Tabbed Window automatically when I sign in** (unchecked by default) or **Create a desktop shortcut**.
 
 ### Portable ZIP
-1. Extract `WindowsTabber-<version>-win-x64-portable.zip` to any writable folder.
-2. Run `WindowsTabber.Agent.exe` (keep `WindowsTabber.Settings.exe` in the same folder so Settings opens immediately).
+1. Extract `TabbedWindow-<version>-win-x64-portable.zip` to any writable folder.
+2. Run `TabbedWindow.Agent.exe` (keep `TabbedWindow.Settings.exe` in the same folder so Settings opens immediately).
 
 ### Uninstall
-- Open **Settings → Apps → Installed apps → Windows Tabber → Uninstall** (or run the Start Menu uninstaller).
-- Uninstall removes binaries, shortcuts, and the Start-with-Windows registry value (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\WindowsTabber`).
-- Interactive uninstall asks whether to keep or delete your personal configuration under `%LOCALAPPDATA%\WindowsTabber` (default: **No / Keep**).
+- Open **Settings → Apps → Installed apps → Tabbed Window → Uninstall** (or run the Start Menu uninstaller).
+- Uninstall removes binaries, shortcuts, and the Start-with-Windows registry value (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\TabbedWindow`).
+- Interactive uninstall asks whether to keep or delete your personal configuration under `%LOCALAPPDATA%\TabbedWindow` (default: **No / Keep**).
 
 ## Grouping Windows
 
@@ -27,7 +27,7 @@ Windows Tabber adds a lightweight, native-feeling tab strip above Windows 11 des
 - **Close tab:** Click the close button (`×`) or middle-click an unpinned tab. Pinned tabs block accidental close until unpinned.
 
 ### Default Process Exclusions
-Windows apps with built-in tabs — `explorer.exe`, `WindowsTerminal.exe`, and `Notepad.exe` — are excluded by default. Web browsers (`msedge.exe`, `chrome.exe`, `firefox.exe`, etc.) are **allowed by default** so multiple browser windows or profiles can be grouped without altering internal browser tabs. You can edit exclusions anytime in **Settings → Rules & Exclusions**.
+Windows apps with built-in tabs — `explorer.exe`, `WindowsTerminal.exe`, and `Notepad.exe` — are excluded by default. Web browsers (`msedge.exe`, `chrome.exe`, `firefox.exe`, etc.) are **allowed by default** so multiple browser windows or profiles can be grouped without altering internal browser tabs. You can edit exclusions anytime in **Settings → Rules**.
 
 Elevated (administrator) windows and Windows shell infrastructure windows (desktop, taskbar) are always excluded safely.
 
@@ -36,24 +36,29 @@ Elevated (administrator) windows and Windows shell infrastructure windows (deskt
 Open **Settings** from the system tray icon or the **Command Palette** (**Win+Alt+Space**). Settings runs as a separate on-demand WinUI 3 app using zero idle memory when closed.
 
 - **Inactive tabs (Mode C — Always Minimized):** Switching away immediately minimizes inactive tabs via `SW_SHOWMINNOACTIVE`, preventing translucent bleed-through and peeking. Restoring any minimized member from the taskbar restores the group on that tab.
-- **Backdrops:**
-  - **Tier 1 — Live Glass (Default):** Host backdrop blur beneath a themed tint; automatically falls back to Solid when High Contrast or transparency-off is active.
-  - **Tier 2 — Blurred Wallpaper:** Subtle wallpaper backdrop brush.
-  - **Tier 3 — Solid Themed:** Opaque surface matched to Windows Light/Dark/High Contrast colors.
-- **Tab styles:** **Pill** (`36 DIP`, default), **Underlined** (`36 DIP` bottom accent bar), or **Compact** (`30 DIP`).
-- **Customization:** Adjust tint opacity (`0–100%`), strip gap (`0–12 DIP`), global or per-tab `#RRGGBB` accent color, custom tab rename (leave blank to reset), and pinned icon-only tabs.
+- **Themes:** Classic, Windows color, Graphite, Ocean, Forest, Sunset, Rose, Lavender and Your color. Each works in light and dark mode, and **Light or dark** can follow Windows. High Contrast colors always win.
+- **Tab styles:**
+  - **Connected** (default): the active tab joins the window below it.
+  - **Blended:** the strip takes the color of the window's title bar, so both look like one piece. To know that color, the app reads one row of pixels from the title bar on your screen, about every two seconds. It stores and sends nothing.
+  - **Floating:** separate tabs with no strip behind them.
+  - **Filled:** the active tab is filled with the accent color.
+  - **Outlined:** the active tab has an outline in the accent color.
+  - **Pill**, **Underlined** and **Compact** (a lower strip).
+- **Strip background:** **Solid** (default), **Glass** or **Blurred wallpaper**. Blended and Floating do not use this setting.
+- **Accent color:** marks the active tab in Filled, Outlined and Underlined, and the chosen row in lists. With the theme Your color it also colors the strip.
+- **Customization:** color strength, round corners, space between strip and window (`0–12`), widest tab, text size, app icons, and when the close button shows. Each tab can also have its own accent color and name (leave the name empty to reset it), or be pinned as an icon.
 - **Hover previews:** Enabled by default (`DwmRegisterThumbnail` after 350 ms hover on inactive tabs, with a crisp info-card fallback when preview pixels are unavailable).
 
 ## Auto-Grouping Rules (Opt-In)
 
-Auto-grouping is **off by default**. Enable it in **Settings → Rules & Exclusions** and add rules matching a process name and/or window title substring. Auto-grouped tabs show a brief notice and rule badge; detaching, undoing, or ungrouping suppresses recapture for that window instance.
+Auto-grouping is **off by default**. Enable it in **Settings → Rules** and add rules matching a process name and/or window title substring. Auto-grouped tabs show a brief notice and rule badge; detaching, undoing, or ungrouping suppresses recapture for that window instance.
 
 ## Workspaces
 
 1. Open the tray menu, **Command Palette** (**Win+Alt+Space**), or **Settings → Workspaces**.
-2. Save an active group under a workspace name (stored in `%LOCALAPPDATA%\WindowsTabber\workspaces.json`).
-3. Click **Preview Restore** to inspect matched open windows vs. missing launchable `.exe` entries. Unrelated open windows with the same executable name are never hijacked when a title hint is saved.
-4. Select which missing apps to launch (non-elevated) and confirm. UWP / Store apps (`ApplicationFrameHost.exe`) must be opened manually to reattach.
+2. Type a name and save. The tray menu and Settings save the group you used last (stored in `%LOCALAPPDATA%\TabbedWindow\workspaces.json`).
+3. Click **Open…** next to a workspace to inspect matched open windows vs. missing launchable `.exe` entries. Unrelated open windows with the same executable name are never hijacked when a title hint is saved.
+4. Select which missing apps to launch (non-elevated) and click **Open workspace**. UWP / Store apps (`ApplicationFrameHost.exe`) must be opened manually to reattach.
 
 ## Default Keyboard Shortcuts (`Win+Alt` Family)
 
@@ -67,19 +72,20 @@ Auto-grouping is **off by default**. Enable it in **Settings → Rules & Exclusi
 | Detach active tab | `Win+Alt+U` |
 | Ungroup active group | *(disabled by default)* |
 
-All shortcuts are customizable in **Settings → Behavior & Hotkeys**. Set a shortcut to empty to disable it.
+All shortcuts are customizable in **Settings → Behavior**. An empty box brings back the default shortcut. Only **Ungroup all tabs of the group** can stay empty, which means no shortcut.
 
 ## Start with Windows & Updates
 
-- **Start with Windows:** Off by default. Toggle anytime in **Settings → Behavior & Hotkeys** (writes/deletes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\WindowsTabber` without admin prompts).
-- **Updates:** Defaults to **Manual only** (zero automatic network requests). Choose **Check daily** (confirm before install) or **Disabled** in **Settings → Behavior & Hotkeys**.
-- **Security:** Update checks fetch the HTTPS GitHub Releases manifest only. Any downloaded installer is strictly verified for both **SHA-256** and a valid **Windows Authenticode signature** (failing closed if either fails). Staged updates run a live IPC health check before and after swap and roll back automatically if startup fails.
+- **Start with Windows:** Off by default. Toggle anytime in **Settings → Behavior** (writes/deletes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\TabbedWindow` without admin prompts).
+- **Updates:** **Look for updates** in **Settings → Behavior** starts as **Only when I ask** (zero automatic network requests). You can choose **Every day** or **Never**.
+- **Installing an update:** The app tells you when a new version exists and opens its download page. You download and run the installer yourself.
+- **Security:** Update checks fetch the HTTPS GitHub Releases manifest only.
 
 ## Privacy, Crash Logs & Diagnostics
 
-- **Zero telemetry:** Windows Tabber sends no analytics, usage metrics, or crash reports over the network.
-- **Local crash logs:** Unhandled exceptions are written locally to `%LOCALAPPDATA%\WindowsTabber\logs` (max 10 files) with user profile paths redacted, while attempting best-effort restoration of grouped windows.
-- **Diagnostics bundle:** Click **Export Diagnostics Bundle (.zip)** in **Settings → Status & Active Groups**, the tray menu, Command Palette, or run `WindowsTabber.Agent.exe --export-diagnostics`. By default, active window titles, auto-group title filters, and your Windows user profile path are redacted (`[redacted]`, `<USERPROFILE>`). Check **Include active window titles** only if you explicitly choose to share them.
+- **Zero telemetry:** Tabbed Window sends no analytics, usage metrics, or crash reports over the network.
+- **Local crash logs:** Unhandled exceptions are written locally to `%LOCALAPPDATA%\TabbedWindow\logs` (max 10 files) with user profile paths redacted, while attempting best-effort restoration of grouped windows.
+- **Diagnostics bundle:** Click **Save report** in **Settings → Status**, the tray menu, Command Palette, or run `TabbedWindow.Agent.exe --export-diagnostics`. By default, active window titles, auto-group title filters, and your Windows user profile path are redacted (`[redacted]`, `<USERPROFILE>`). Turn on **Include window titles** only if you want to share them.
 
 ## Accessibility & Keyboard Navigation
 
@@ -90,8 +96,10 @@ All shortcuts are customizable in **Settings → Behavior & Hotkeys**. Set a sho
 ## CLI Reference
 
 ```powershell
-WindowsTabber.Agent.exe --version
-WindowsTabber.Agent.exe --export-diagnostics [path.zip] [--include-window-titles]
-WindowsTabber.Agent.exe --check-updates
-WindowsTabber.Agent.exe --demo --inactive-mode C --backdrop 1
+TabbedWindow.Agent.exe --version
+TabbedWindow.Agent.exe --export-diagnostics [path.zip] [--include-window-titles]
+TabbedWindow.Agent.exe --check-updates
+TabbedWindow.Agent.exe --demo --inactive-mode C --backdrop 1
 ```
+
+In a PowerShell script, add `| Out-String` to read the output. PowerShell does not wait for a windowed program otherwise.

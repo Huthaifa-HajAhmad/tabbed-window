@@ -27,11 +27,11 @@ if ($validFiles.Count -eq 0) {
     throw "No existing files were provided to sign-artifacts.ps1."
 }
 
-$pfxBase64 = $env:WT_SIGN_CERT_PFX_BASE64
-$pfxPassword = $env:WT_SIGN_CERT_PASSWORD
-$thumbprint = $env:WT_SIGN_THUMBPRINT
-$trustedMeta = $env:WT_TRUSTED_SIGNING_METADATA
-$trustedDlib = $env:WT_TRUSTED_SIGNING_DLIB
+$pfxBase64 = $env:TW_SIGN_CERT_PFX_BASE64
+$pfxPassword = $env:TW_SIGN_CERT_PASSWORD
+$thumbprint = $env:TW_SIGN_THUMBPRINT
+$trustedMeta = $env:TW_TRUSTED_SIGNING_METADATA
+$trustedDlib = $env:TW_TRUSTED_SIGNING_DLIB
 
 $hasCert = (-not [string]::IsNullOrWhiteSpace($pfxBase64)) -or
            (-not [string]::IsNullOrWhiteSpace($thumbprint)) -or
@@ -39,7 +39,7 @@ $hasCert = (-not [string]::IsNullOrWhiteSpace($pfxBase64)) -or
 
 if (-not $hasCert) {
     if ($RequireSigning) {
-        throw "Authenticode signing is required (-RequireSigning), but no signing secrets were found (set WT_SIGN_CERT_PFX_BASE64 + WT_SIGN_CERT_PASSWORD, WT_SIGN_THUMBPRINT, or WT_TRUSTED_SIGNING_METADATA + WT_TRUSTED_SIGNING_DLIB)."
+        throw "Authenticode signing is required (-RequireSigning), but no signing secrets were found (set TW_SIGN_CERT_PFX_BASE64 + TW_SIGN_CERT_PASSWORD, TW_SIGN_THUMBPRINT, or TW_TRUSTED_SIGNING_METADATA + TW_TRUSTED_SIGNING_DLIB)."
     }
     Write-Warning "UNSIGNED DEVELOPMENT BUILD: No Authenticode certificate configured. Artifacts were NOT signed."
     exit 0
@@ -58,7 +58,7 @@ try {
         [System.IO.File]::WriteAllBytes($tempPfx, [Convert]::FromBase64String($pfxBase64))
         $signArgs += @("/f", $tempPfx)
         if (-not [string]::IsNullOrWhiteSpace($pfxPassword)) {
-            # Prefer WT_SIGN_THUMBPRINT or Azure Trusted Signing on shared build hosts so no password appears in argv.
+            # Prefer TW_SIGN_THUMBPRINT or Azure Trusted Signing on shared build hosts so no password appears in argv.
             $signArgs += @("/p", $pfxPassword)
         }
     } elseif (-not [string]::IsNullOrWhiteSpace($thumbprint)) {

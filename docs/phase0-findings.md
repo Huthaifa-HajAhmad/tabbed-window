@@ -1,5 +1,7 @@
 # Phase 0 Findings
 
+> The product was called **Windows Tabber** until Phase 4. This page keeps the old project, file and log names.
+
 All numbers below come directly from the final Phase 0 full Release runs recorded under `artifacts/logs/` (`final-build.log`, `final-test.log`, `final-bench.log`, `phase0-bench.json`, and `aot-publish.log`).
 
 ## Test Environment

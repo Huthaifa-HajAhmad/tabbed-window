@@ -1,0 +1,40 @@
+<local:ControllerPage
+    x:Class="TabbedWindow.Settings.WorkspacesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:TabbedWindow.Settings">
+  <ScrollViewer>
+    <StackPanel Style="{StaticResource PageStackStyle}">
+      <TextBlock Text="Workspaces" Style="{StaticResource PageTitleStyle}" />
+      <TextBlock Text="A workspace remembers the apps in a group, so you can open the same group again later." TextWrapping="Wrap" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Margin="0,2,0,12" />
+
+      <local:SettingRow Header="Save the current group" Description="Saves the group you used last.">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBox x:Name="WorkspaceNameBox" PlaceholderText="Name, for example Monday review" Width="240" AutomationProperties.Name="Workspace name" />
+          <Button x:Name="SaveButton" Content="Save" Style="{ThemeResource AccentButtonStyle}" Click="OnSaveClick" />
+        </StackPanel>
+      </local:SettingRow>
+
+      <TextBlock Text="Saved workspaces" Style="{StaticResource SectionTextStyle}" />
+      <Border x:Name="EmptyCard" Style="{StaticResource CardStyle}" Padding="16,28">
+        <StackPanel Spacing="6" HorizontalAlignment="Center">
+          <FontIcon Glyph="&#xE8A4;" FontSize="24" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+          <TextBlock Text="No saved workspaces yet" HorizontalAlignment="Center" />
+          <TextBlock Text="Group a few windows, type a name above and save." HorizontalAlignment="Center" Style="{StaticResource HintTextStyle}" />
+        </StackPanel>
+      </Border>
+      <StackPanel x:Name="WorkspacesPanel" Spacing="4" />
+
+      <Border x:Name="PreviewCard" Visibility="Collapsed" Style="{StaticResource CardStyle}" Margin="0,12,0,0">
+        <StackPanel Spacing="10">
+          <TextBlock x:Name="PreviewHeading" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+          <StackPanel x:Name="PreviewEntriesPanel" Spacing="6" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Open workspace" Style="{ThemeResource AccentButtonStyle}" Click="OnConfirmRestoreClick" />
+            <Button Content="Cancel" Click="OnCancelPreviewClick" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</local:ControllerPage>

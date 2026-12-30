@@ -1,0 +1,44 @@
+<local:ControllerPage
+    x:Class="TabbedWindow.Settings.RulesPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:TabbedWindow.Settings">
+  <ScrollViewer>
+    <StackPanel Style="{StaticResource PageStackStyle}">
+      <TextBlock Text="Rules" Style="{StaticResource PageTitleStyle}" />
+
+      <TextBlock Text="Automatic grouping" Style="{StaticResource SectionTextStyle}" />
+      <local:SettingRow Header="Group windows by rule" Description="New windows that match a rule join a group on their own.">
+        <ToggleSwitch x:Name="AutoGroupToggle" MinWidth="0" Toggled="OnAutoGroupToggled" />
+      </local:SettingRow>
+      <StackPanel x:Name="RulesPanel" Spacing="4" />
+      <Border Style="{StaticResource CardStyle}">
+        <StackPanel Spacing="10">
+          <TextBlock Text="New rule" />
+          <Grid ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="RuleProcBox" Header="App file" PlaceholderText="code.exe" />
+            <TextBox x:Name="RuleTitleBox" Grid.Column="1" Header="Title contains" PlaceholderText="Any title" />
+            <TextBox x:Name="RuleNameBox" Grid.Column="2" Header="Rule name" PlaceholderText="Optional" />
+            <Button Grid.Column="3" Content="Add rule" VerticalAlignment="Bottom" Click="OnAddRuleClick" />
+          </Grid>
+          <TextBlock Text="Fill in the app file, the title, or both." Style="{StaticResource HintTextStyle}" />
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="Excluded apps" Style="{StaticResource SectionTextStyle}" />
+      <TextBlock Text="These apps never get a tab strip. The list starts with Windows apps that already have their own tabs." Style="{StaticResource HintTextStyle}" Margin="1,0,0,6" />
+      <StackPanel x:Name="ExclusionsPanel" Spacing="4" />
+      <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0">
+        <TextBox x:Name="AddExclusionBox" PlaceholderText="calc.exe" Width="220" AutomationProperties.Name="App file to exclude" />
+        <Button Content="Exclude app" Click="OnAddExclusionClick" />
+        <Button Content="Reset list" Click="OnResetExclusionsClick" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</local:ControllerPage>

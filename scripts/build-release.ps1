@@ -1,6 +1,6 @@
 param(
     [string]$Version = "1.0.0",
-    [string]$RepositorySlug = "Huthaifa-HajAhmad/windows-tabber",
+    [string]$RepositorySlug = "Huthaifa-HajAhmad/tabbed-window",
     [switch]$SkipTests,
     [switch]$Sign,
     [switch]$RequireSigning,
@@ -41,8 +41,8 @@ function Find-Iscc {
 
 function Invoke-SmokeTest {
     param([string]$StagedPath)
-    $agentExe = Join-Path $StagedPath "WindowsTabber.Agent.exe"
-    $settingsExe = Join-Path $StagedPath "WindowsTabber.Settings.exe"
+    $agentExe = Join-Path $StagedPath "TabbedWindow.Agent.exe"
+    $settingsExe = Join-Path $StagedPath "TabbedWindow.Settings.exe"
     if (-not (Test-Path $agentExe)) { throw "Missing staged Agent executable: $agentExe" }
     if (-not (Test-Path $settingsExe)) { throw "Missing staged Settings executable: $settingsExe" }
 
@@ -55,7 +55,8 @@ function Invoke-SmokeTest {
     $agentProc = $null
     $settingsProc = $null
     try {
-        $agentVer = (& $agentExe --version).Trim()
+        # PowerShell waits for a windowed program only when its output goes into a pipe.
+        $agentVer = (& $agentExe --version | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($agentVer)) {
             throw "Staged Agent --version check failed."
         }
@@ -96,33 +97,33 @@ try {
     New-Item -ItemType Directory -Path $agentOut, $settingsOut, $stageDir, $symbolsDir | Out-Null
 
     Write-Output "=== 1. Solution Build (Release) ==="
-    dotnet build WindowsTabber.sln -c Release -p:VersionPrefix=$Version --nologo
+    dotnet build TabbedWindow.sln -c Release -p:VersionPrefix=$Version --nologo
     if ($LASTEXITCODE -ne 0) { throw "Release build failed." }
 
     if (-not $SkipTests) {
         Write-Output "=== 2. Solution Tests ==="
-        dotnet test WindowsTabber.sln -c Release --no-build --nologo
+        dotnet test TabbedWindow.sln -c Release --no-build --nologo
         if ($LASTEXITCODE -ne 0) { throw "Test suite failed." }
     }
 
     Write-Output "=== 3. Publish Native AOT Agent ==="
-    dotnet publish src\WindowsTabber.Agent\WindowsTabber.Agent.csproj -c Release -r win-x64 -p:PublishAot=true -p:VersionPrefix=$Version -o $agentOut --nologo
+    dotnet publish src\TabbedWindow.Agent\TabbedWindow.Agent.csproj -c Release -r win-x64 -p:PublishAot=true -p:VersionPrefix=$Version -o $agentOut --nologo
     if ($LASTEXITCODE -ne 0) { throw "Native AOT Agent publish failed." }
 
     Write-Output "=== 4. Publish Self-Contained Unpackaged WinUI 3 Settings ==="
-    dotnet publish src\WindowsTabber.Settings\WindowsTabber.Settings.csproj -c Release -r win-x64 -p:Platform=x64 -p:SelfContained=true -p:WindowsAppSDKSelfContained=true -p:VersionPrefix=$Version -o $settingsOut --nologo
+    dotnet publish src\TabbedWindow.Settings\TabbedWindow.Settings.csproj -c Release -r win-x64 -p:Platform=x64 -p:SelfContained=true -p:WindowsAppSDKSelfContained=true -p:VersionPrefix=$Version -o $settingsOut --nologo
     if ($LASTEXITCODE -ne 0) { throw "WinUI 3 Settings publish failed." }
 
     Write-Output "=== 5. Stage Co-Located Payload ==="
     Copy-Item (Join-Path $settingsOut "*") $stageDir -Recurse -Force
     # Unpackaged WinUI 3 with EnableMsixTooling=false emits app .xbf and .pri files in bin/, not publish/.
-    $settingsBin = Join-Path $repoRoot "src\WindowsTabber.Settings\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64"
+    $settingsBin = Join-Path $repoRoot "src\TabbedWindow.Settings\bin\x64\Release\net10.0-windows10.0.26100.0\win-x64"
     Get-ChildItem $settingsBin -Filter "*.xbf" -ErrorAction SilentlyContinue | ForEach-Object {
         Copy-Item $_.FullName (Join-Path $stageDir $_.Name) -Force
     }
-    $appPri = Join-Path $settingsBin "WindowsTabber.Settings.pri"
+    $appPri = Join-Path $settingsBin "TabbedWindow.Settings.pri"
     if (Test-Path $appPri) {
-        Copy-Item $appPri (Join-Path $stageDir "WindowsTabber.Settings.pri") -Force
+        Copy-Item $appPri (Join-Path $stageDir "TabbedWindow.Settings.pri") -Force
     }
     Copy-Item (Join-Path $agentOut "*") $stageDir -Recurse -Force
     Get-ChildItem $stageDir -Filter "*.pdb" -Recurse | ForEach-Object {
@@ -131,7 +132,7 @@ try {
 
     if ($Sign -or $RequireSigning) {
         Write-Output "=== 6. Sign Staged Executables ==="
-        $exes = @((Join-Path $stageDir "WindowsTabber.Agent.exe"), (Join-Path $stageDir "WindowsTabber.Settings.exe"))
+        $exes = @((Join-Path $stageDir "TabbedWindow.Agent.exe"), (Join-Path $stageDir "TabbedWindow.Settings.exe"))
         & (Join-Path $PSScriptRoot "sign-artifacts.ps1") -Files $exes -RequireSigning:$RequireSigning
     } else {
         Write-Warning "UNSIGNED DEVELOPMENT BUILD: Pass -Sign (with cert env vars) for Authenticode signing."
@@ -144,12 +145,12 @@ try {
         Write-Output "=== 7. Co-Located Live Smoke Test (skipped via -SkipSmokeTest) ==="
     }
 
-    $zipName = "WindowsTabber-$Version-win-x64-portable.zip"
+    $zipName = "TabbedWindow-$Version-win-x64-portable.zip"
     $zipPath = Join-Path $releaseRoot $zipName
     Write-Output "=== 8. Create Portable ZIP: $zipName ==="
     Compress-Archive -Path (Join-Path $stageDir "*") -DestinationPath $zipPath -CompressionLevel Optimal -Force
 
-    $setupName = "WindowsTabber-$Version-win-x64-setup.exe"
+    $setupName = "TabbedWindow-$Version-win-x64-setup.exe"
     $setupPath = Join-Path $releaseRoot $setupName
     $builtInstaller = $false
     if (-not $SkipInstaller) {
@@ -157,7 +158,7 @@ try {
         if ($iscc) {
             Write-Output "=== 9. Compile Inno Setup Installer: $setupName ==="
             $numericVersion = ($Version -split '-')[0]
-            & $iscc "/DAppVersion=$Version" "/DNumericVersion=$numericVersion" "/DStageDir=$stageDir" "/DOutputDir=$releaseRoot" (Join-Path $repoRoot "installer\WindowsTabber.iss")
+            & $iscc "/DAppVersion=$Version" "/DNumericVersion=$numericVersion" "/DStageDir=$stageDir" "/DOutputDir=$releaseRoot" (Join-Path $repoRoot "installer\TabbedWindow.iss")
             if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed." }
             $builtInstaller = $true
             if ($Sign -or $RequireSigning) {
@@ -172,7 +173,7 @@ try {
     $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
     $zipHash = (Get-FileHash $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
     $sumLines = @(
-        "# Windows Tabber $Version ($(if ($Sign -or $RequireSigning) { 'Signed release check enabled' } else { 'UNSIGNED DEVELOPMENT BUILD' }))",
+        "# Tabbed Window $Version ($(if ($Sign -or $RequireSigning) { 'Signed release check enabled' } else { 'UNSIGNED DEVELOPMENT BUILD' }))",
         "$zipHash  $zipName"
     )
     $installerHash = ""
