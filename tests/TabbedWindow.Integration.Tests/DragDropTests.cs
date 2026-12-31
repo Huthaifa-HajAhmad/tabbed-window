@@ -11,7 +11,7 @@ namespace TabbedWindow.Integration.Tests;
 [Collection("Desktop")]
 public sealed class DragDropTests
 {
-    private sealed class Rig : IDisposable
+    internal sealed class Rig : IDisposable
     {
         private readonly ComApartmentScope _com = new();
         private readonly DropPreviewWindow _preview;
@@ -21,14 +21,16 @@ public sealed class DragDropTests
         public (int X, int Y) Cursor { get; set; }
         public bool HoldsKey { get; set; }
         public bool PressesEscape { get; set; }
+        public IReadOnlyList<string> Excluded { get; set; } = ProcessExclusionMatcher.DefaultExcludedProcesses;
         public DropCue? Cue => _preview.Current;
+        public nint PreviewHwnd => _preview.Hwnd;
 
         public Rig(string journalDir, InactiveWindowMode mode = InactiveWindowMode.AlwaysMinimized)
         {
             Host = new AgentHost(mode, BackdropTier.SolidThemed, Path.Combine(journalDir, "journal.json"));
             _preview = new DropPreviewWindow(Host.Dispatcher);
             uint pid = (uint)Environment.ProcessId;
-            Func<IReadOnlyList<string>> excluded = () => ProcessExclusionMatcher.DefaultExcludedProcesses;
+            Func<IReadOnlyList<string>> excluded = () => Excluded;
             DropTargetFinder finder = new(pid, _preview.Hwnd, () => Host.State, () => new Dictionary<Guid, ITabStrip>(Host.Strips), excluded, null);
             DragInput input = new(() => Cursor, () => true, () => PressesEscape, _ => HoldsKey);
             _drag = new DragGroupingCoordinator(pid, _preview, finder, input, excluded, () => GroupingModifier.Ctrl, () => false,
@@ -98,6 +100,25 @@ public sealed class DragDropTests
         });
     }
 
+    [Fact]
+    public void Escape_AlsoCountsWhenTheMoveEndsAtTheSameMoment()
+    {
+        using LaunchedFixture below = TestProcessPaths.LaunchFixture("Quick Below", 300, 260, 700, 320);
+        using LaunchedFixture dragged = TestProcessPaths.LaunchFixture("Quick Dragged", 340, 250, 500, 320);
+        RunOnSta(() =>
+        {
+            using Rig rig = new(below.TempDir) { HoldsKey = true };
+            PixelRect target = WindowInspector.TryGetExtendedFrameBounds(below.Hwnd)!.Value;
+            rig.Cursor = (target.Left + 200, target.Top + 12);
+            rig.Begin(dragged);
+            rig.Hover(150);
+            rig.PressesEscape = true;
+
+            Assert.False(rig.Drop(dragged));
+            Assert.Empty(rig.Host.State.Groups);
+        });
+    }
+
     [Theory]
     [InlineData(false, 100, false)] // The window only passes over the button.
     [InlineData(false, 400, true)]
@@ -121,6 +142,35 @@ public sealed class DragDropTests
             Assert.Equal(isAdded, rig.Drop(dragged));
             nint[] expected = isAdded ? [first.Hwnd, second.Hwnd, dragged.Hwnd] : [first.Hwnd, second.Hwnd];
             Assert.Equal(expected, rig.Host.State.Groups.Single().Members.Select(m => m.Identity.Hwnd));
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)] // The add button needs no key, so it also explains itself without one.
+    public void DraggingAnExcludedApp_SaysWhyItCannotBeGrouped(bool holdsKey)
+    {
+        using LaunchedFixture first = TestProcessPaths.LaunchFixture("Why One", 300, 260, 900, 320);
+        using LaunchedFixture second = TestProcessPaths.LaunchFixture("Why Two", 300, 260, 900, 320);
+        using LaunchedFixture dragged = TestProcessPaths.LaunchFixture("Why Dragged", 340, 500, 500, 320);
+        RunOnSta(() =>
+        {
+            using Rig rig = new(first.TempDir) { HoldsKey = holdsKey };
+            Assert.True(rig.Host.AttachPair(first.Hwnd, second.Hwnd));
+            Pump(rig.Host, null, 200);
+            rig.Excluded = [Path.GetFileName(TestProcessPaths.FixtureExe)];
+            ITabStrip view = rig.Host.Strips.Values.Single();
+            PixelRect button = view.GetAddButtonScreenRect();
+            rig.Cursor = (button.Left + (button.Width / 2), button.Top + (button.Height / 2));
+            rig.Begin(dragged);
+            rig.Hover(400);
+
+            Assert.Equal(DropCueKind.Refused, rig.Cue?.Kind);
+            Assert.Contains("you are dragging is excluded", rig.Cue!.NewTabText);
+            Assert.Equal(WindowInspector.TryGetExtendedFrameBounds(view.Hwnd), rig.Cue.Strip);
+            Assert.False(rig.Drop(dragged));
+            Assert.Null(rig.Cue);
+            Assert.Equal(2, rig.Host.State.Groups.Single().Members.Count);
         });
     }
 

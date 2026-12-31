@@ -71,6 +71,7 @@ internal sealed unsafe class DropCuePainter(IDWriteFactory* factory) : IDisposab
     {
         ID2D1SolidColorBrush* brush = null;
         ctx->CreateSolidColorBrush(&color, null, &brush);
+        if (brush is null) { return; } // The graphics card can be out of reach for a moment.
         D2D1_ROUNDED_RECT shape = new() { rect = rect, radiusX = radius, radiusY = radius };
         ctx->FillRoundedRectangle(&shape, (ID2D1Brush*)brush);
         brush->Release();
@@ -80,6 +81,7 @@ internal sealed unsafe class DropCuePainter(IDWriteFactory* factory) : IDisposab
     {
         ID2D1SolidColorBrush* brush = null;
         ctx->CreateSolidColorBrush(&color, null, &brush);
+        if (brush is null) { return; } // The graphics card can be out of reach for a moment.
         D2D1_ROUNDED_RECT shape = new() { rect = rect, radiusX = radius, radiusY = radius };
         ctx->DrawRoundedRectangle(&shape, (ID2D1Brush*)brush, width, null);
         brush->Release();
@@ -90,6 +92,7 @@ internal sealed unsafe class DropCuePainter(IDWriteFactory* factory) : IDisposab
         if (rect.right <= rect.left) { return; }
         ID2D1SolidColorBrush* brush = null;
         ctx->CreateSolidColorBrush(&color, null, &brush);
+        if (brush is null) { return; } // The graphics card can be out of reach for a moment.
         fixed (char* p = text)
         {
             ctx->DrawText(p, (uint)text.Length, format, &rect, (ID2D1Brush*)brush, D2D1_DRAW_TEXT_OPTIONS.D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL);

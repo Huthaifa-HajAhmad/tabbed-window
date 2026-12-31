@@ -21,12 +21,13 @@ Tabbed Window adds a lightweight, native-feeling tab strip above Windows 11 desk
 
 ## Grouping Windows
 
-- **Drag to group:** Hold **Ctrl** (configurable; `Shift` is never used so PowerToys FancyZones stays conflict-free) and drag a window onto another window's top edge or existing tab strip. A colored frame shows the shared window and the place of the new tab. Release to group, or press **Esc** to cancel.
+- **Drag to group:** Hold **Ctrl** (configurable; `Shift` is never used so PowerToys FancyZones stays conflict-free) and drag a window onto another window's top edge or existing tab strip. A colored frame shows the shared window and the place of the new tab. Release to group, or press **Esc** to cancel. If the window you drag can't be grouped, for example because its app is excluded, a message says why.
 - **Add button:** Click **+** at the end of the tabs and choose a window, or drag a window onto **+** and wait until the frame appears (about a quarter of a second, no key needed). It becomes the last tab. You can turn the button off in **Settings → Appearance**.
 - **Keyboard grouping:** Focus an eligible window and press **Win+Alt+J** to open **Group with…**.
 - **Reorder & tear off:** Drag a tab horizontally to reorder within its section (pinned tabs stay on the left). Drag a tab vertically off the strip (`>= 24 DIP`) to detach it into its own window.
+- **Move a tab to another group:** Drag the tab onto the strip of the other group and release it when the frame appears. No key is needed. Pinned tabs stay in their group.
 - **Right-click a tab** to pin, rename, color, take out or close it, or to close all other tabs. Pinned tabs stay open. **Right-click an empty place on the strip** for the whole group: add a window, maximize or restore its size, save it as a workspace, change the look or ungroup.
-- **Undo an ungroup:** **Reopen last group** in the tray menu or the Command Palette brings back the last group you ended, with its order, names and pins. It remembers five groups until the app closes. Windows that you closed stay closed.
+- **Undo an ungroup:** **Reopen last group** (**Win+Alt+Z**, the tray menu or the Command Palette) brings back the last group you ended, with its order, names and pins. It remembers five groups until the app closes. Windows that you closed stay closed.
 - **Close tab:** Click the close button (`×`) or middle-click an unpinned tab. Pinned tabs block accidental close until unpinned.
 
 ### Default Process Exclusions
@@ -76,9 +77,10 @@ Auto-grouping is **off by default**. Enable it in **Settings → Rules** and add
 | Move tab left / right | `Win+Alt+Shift+PgUp` / `Win+Alt+Shift+PgDn` |
 | Show overflow picker | `Win+Alt+O` |
 | Detach active tab | `Win+Alt+U` |
+| Reopen the last group | `Win+Alt+Z` |
 | Ungroup active group | *(disabled by default)* |
 
-All shortcuts are customizable in **Settings → Behavior**. An empty box brings back the default shortcut. Only **Ungroup all tabs of the group** can stay empty, which means no shortcut.
+All shortcuts are customizable in **Settings → Behavior**. An empty box brings back the default shortcut. Only **Ungroup all tabs of the group** and **Reopen the last group** can stay empty, which means no shortcut.
 
 ## Start with Windows & Updates
 

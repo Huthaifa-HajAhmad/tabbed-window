@@ -27,6 +27,8 @@ internal static class GroupReducerGrouping
         // Remove incoming window from any previous group first so it belongs to at most one group.
         if (existingIncomingGroup is not null)
         {
+            TabMember earlier = existingIncomingGroup.FindMember(evt.Incoming.Identity)!;
+            evt = evt with { Incoming = evt.Incoming with { CustomTitle = earlier.CustomTitle, AccentColorHex = earlier.AccentColorHex } };
             state = GroupReducer.RemoveFromGroup(state, existingIncomingGroup.Id, evt.Incoming.Identity, false, commands);
             if (state.FindGroupByWindow(evt.Incoming.Identity) is not null) { return state; } // An open dialog keeps it there.
             existingTargetGroup = state.FindGroupByWindow(evt.Target.Identity);
@@ -116,7 +118,7 @@ internal static class GroupReducerGrouping
         return promotedState;
     }
 
-    private static List<TabMember> InsertMember(IReadOnlyList<TabMember> existing, TabMember member, int? insertIndex)
+    internal static List<TabMember> InsertMember(IReadOnlyList<TabMember> existing, TabMember member, int? insertIndex)
     {
         List<TabMember> list = [.. existing];
         int pinnedCount = GroupReducerV1.CountLeadingPinned(list);

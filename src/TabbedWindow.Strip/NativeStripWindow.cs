@@ -41,6 +41,9 @@ public sealed unsafe partial class NativeStripWindow : ITabStrip
     public event Action<WindowIdentity>? TabCloseRequested;
     public event Action<WindowIdentity>? TabDetachRequested;
     public event Action<WindowIdentity, int, int>? TabTearOffRequested;
+    public event Action<WindowIdentity, int, int>? TabDraggedOutside;
+    public event Action? TabDragOutsideEnded;
+    public Func<WindowIdentity, int, int, bool>? TabDropHandler { get; set; }
     public event Action<WindowIdentity, int>? TabReorderRequested;
     public event Action<WindowIdentity, TabContextAction, string?>? TabContextActionRequested;
     public event Action<GroupAction, PixelRect>? GroupActionRequested;

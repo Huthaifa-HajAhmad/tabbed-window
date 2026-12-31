@@ -24,7 +24,8 @@ internal static class GroupReducerEnded
             ended.Id, [], active.Identity,
             isMaximized ? GroupDisplayMode.GroupMaximized : GroupDisplayMode.Normal,
             isMaximized ? ended.SavedRestoreRect : null);
-        PixelRect oldBounds = isSameMonitor || active.IsMinimized ? ended.ActiveMember.Bounds : active.Bounds;
+        // A minimized window has no useful place of its own.
+        PixelRect oldBounds = isSameMonitor ? ended.ActiveMember.Bounds : active.IsMinimized ? StripGeometry.GetDefaultRestoreRect(active.WorkArea) : active.Bounds;
         StripPlacementResult placement = GroupReducerActions.ComputeStripForGroup(group, oldBounds, active.Dpi, active.WorkArea, state.StripGapDips, state.StripHeightDips);
         PixelRect bounds = placement.NudgedWindowRect ?? oldBounds;
 
@@ -39,8 +40,8 @@ internal static class GroupReducerEnded
             EndedGroups = [.. state.EndedGroups.Where(g => g.Id != ended.Id)]
         };
         commands.Add(new WriteJournalCommand(next.Groups));
-        if (active.IsMinimized) { commands.Add(new RestoreWindowCommand(active.Identity)); }
-        commands.Add(new MoveWindowCommand(active.Identity, bounds));
+        // The border width of a minimized window is unknown, so it is restored first and then moved to the exact place.
+        commands.Add(active.IsMinimized ? new RestoreInactiveCommand(active.Identity, bounds) : new MoveWindowCommand(active.Identity, bounds));
         commands.Add(new CreateStripCommand(ended.Id, active.Identity, placement.StripRect, active.Dpi, members, active.Identity));
         commands.AddRange(placeOthers);
         commands.Add(new ActivateWindowCommand(active.Identity));

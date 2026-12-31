@@ -42,6 +42,7 @@ public static class GroupReducer
             UndoAutoGroupRequested e => RemoveFromGroup(state, e.GroupId, e.Window, isDestroyed: false, commands),
             RecoverGroupRequested e => GroupReducerExtended.HandleRecoverGroup(state, e, commands),
             ReopenGroupRequested e => GroupReducerEnded.HandleReopen(state, e, commands),
+            MoveTabToGroupRequested e => GroupReducerMoveTab.Handle(state, e, commands),
             _ => state
         };
 
@@ -68,6 +69,7 @@ public static class GroupReducer
             GroupWindowsRequested e => e.Target.Identity,
             ReopenGroupRequested e => e.OpenWindows.Count > 0 ? e.OpenWindows[0].Identity : null,
             SwitchTabRequested e => e.Target,
+            MoveTabToGroupRequested e => e.Window,
             WindowActivated e => e.Window,
             _ => null
         };
@@ -76,7 +78,7 @@ public static class GroupReducer
             : state;
     }
 
-    private static AppState HandleSwitchRequested(
+    internal static AppState HandleSwitchRequested(
         AppState state,
         SwitchTabRequested evt,
         List<EffectCommand> commands)
@@ -193,6 +195,12 @@ public static class GroupReducer
         WindowIdentity nextActive = promotingNewActive ? remaining[promoteIndex].Identity : group.ActiveWindow;
         if (promotingNewActive) { remaining[promoteIndex] = remaining[promoteIndex] with { IsMinimized = false, Bounds = sharedBounds }; }
 
+        // Here the start of the drag minimized the other tabs, and the group does not see its end.
+        if (promotingNewActive && group.IsDragging && state.InactiveMode == InactiveWindowMode.StackedMinimizeOnDrag)
+        {
+            GroupReducerActions.RestoreAndStackInactive(remaining, nextActive, sharedBounds, commands);
+        }
+
         TabGroup updated = BuildUpdatedAfterRemoval(group, remaining, nextActive, target, promotingNewActive);
         AppState next = GroupReducerActions.ReplaceGroup(state, updated);
         commands.Add(new WriteJournalCommand(next.Groups));
@@ -206,7 +214,7 @@ public static class GroupReducer
         {
             Members = remaining,
             ActiveWindow = nextActive,
-            PendingActiveWindow = group.PendingActiveWindow == removed ? null : group.PendingActiveWindow,
+            PendingActiveWindow = promotingNewActive || group.PendingActiveWindow == removed ? null : group.PendingActiveWindow,
             IsModalBlocked = promotingNewActive ? false : group.IsModalBlocked,
             // The user drags the active window. When it leaves the group, the drag no longer belongs to the group.
             IsDragging = !promotingNewActive && group.IsDragging
@@ -252,6 +260,9 @@ public static class GroupReducer
         {
             commands.Add(new MoveWindowCommand(remaining[0].Identity, saved));
         }
+
+        // The user had already chosen this tab, but the group ended before it came to the front.
+        if (group.PendingActiveWindow is { } chosen && remaining.Any(m => m.Identity == chosen)) { commands.Add(new ActivateWindowCommand(chosen)); }
 
         return next;
     }

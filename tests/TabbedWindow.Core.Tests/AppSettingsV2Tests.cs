@@ -22,6 +22,20 @@ public sealed class AppSettingsV2Tests
         Assert.Equal("Win+Alt+Space", defaults.Hotkeys.CommandPalette);
     }
 
+    [Theory]
+    [InlineData(null, "Win+Alt+Z")] // Settings files from before this shortcut existed.
+    [InlineData(" ", "")] // The user wants no shortcut.
+    [InlineData(" Win+Alt+Y ", "Win+Alt+Y")]
+    public void Validate_ReopenShortcut_CanBeMissingOrTurnedOff(string? saved, string expected)
+    {
+        AppSettings raw = AppSettings.Default with { Hotkeys = HotkeyConfig.Default with { ReopenGroup = saved! } };
+
+        SettingsValidationResult result = AppSettingsValidator.Validate(raw);
+
+        Assert.Equal(expected, result.Settings.Hotkeys.ReopenGroup);
+        Assert.Empty(result.Warnings);
+    }
+
     [Fact]
     public void Validate_V1Settings_MigratesSilentlyToV2WithZeroWarnings()
     {

@@ -179,6 +179,7 @@ internal sealed class AgentRuntimeController : IDisposable
         {
             case HotkeyAction.CommandPalette: ShowCommandPalette(); break;
             case HotkeyAction.GroupWith: ShowGroupWithForForeground(); break;
+            case HotkeyAction.ReopenGroup: _host.ReopenLastGroup(); break;
             case HotkeyAction.NextTab when activeGroup is not null: CycleTab(activeGroup, +1); break;
             case HotkeyAction.PreviousTab when activeGroup is not null: CycleTab(activeGroup, -1); break;
             case HotkeyAction.MoveTabLeft when activeGroup is not null: ShiftActiveTab(activeGroup, -1); break;

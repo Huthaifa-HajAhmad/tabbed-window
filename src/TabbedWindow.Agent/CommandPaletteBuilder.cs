@@ -94,7 +94,7 @@ internal sealed class CommandPaletteBuilder(AgentHost host, HotkeyConfig hotkeys
         Add(section, "global:group", "\uE710", "Group this window with…", hotkeys.GroupWith, actions.GroupWith);
         Add(section, "global:pause", host.IsPaused ? "\uE768" : "\uE769", host.IsPaused ? "Resume grouping" : "Pause grouping", "", () => host.SetPaused(!host.IsPaused));
         if (host.State.Groups.Count > 0) { Add(section, "global:ungroup-all", "\uE711", "Ungroup all windows", "", host.UngroupAll); }
-        if (!host.IsPaused && host.CanReopenGroup) { Add(section, "global:reopen", "\uE7A7", "Reopen last group", "", host.ReopenLastGroup); }
+        if (!host.IsPaused && host.CanReopenGroup) { Add(section, "global:reopen", "\uE7A7", "Reopen last group", hotkeys.ReopenGroup, host.ReopenLastGroup); }
         Add(section, "global:theme", "\uE790", "Change theme…", "", () => actions.OpenSettings("appearance"));
         Add(section, "global:settings", "\uE713", "Settings", "", () => actions.OpenSettings(null));
         Add(section, "global:log", "\uE81C", "Activity log", "", () => actions.OpenSettings("log"));

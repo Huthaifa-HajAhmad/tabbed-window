@@ -46,6 +46,7 @@ public sealed unsafe partial class NativeStripWindow
             bool pinned = _viewModel.Items[_drag.PressedTabIndex].IsPinned;
             int pinCount = _viewModel.Items.TakeWhile(m => m.IsPinned).Count();
             if (_drag.UpdateTabDrag(x, y, _renderer.CurrentOverflow, _viewModel.Items.Count, _renderer.Metrics, pinned, pinCount)) { _renderer.SetReorderInsertIndex(_drag.ReorderInsertIndex); }
+            ReportTabDragOutside(x, y);
             return;
         }
         _renderer.SetHover(_renderer.HitTest(x, y));
@@ -95,8 +96,22 @@ public sealed unsafe partial class NativeStripWindow
         if (_drag.PressedTabIndex >= 0) { FinishTabDrag(x, y); }
     }
 
+    // Pinned tabs never leave their strip.
+    private bool IsTabDraggedOutside(int x, int y) =>
+        (_drag.IsTearingOff || _drag.IsReordering) && !_viewModel.Items[_drag.PressedTabIndex].IsPinned
+        && !new PixelRect(0, 0, _widthPx, _heightPx).Contains(x, y);
+
+    private void ReportTabDragOutside(int x, int y)
+    {
+        if (!IsTabDraggedOutside(x, y)) { TabDragOutsideEnded?.Invoke(); return; }
+        System.Drawing.Point pt = new(x, y);
+        PInvoke.ClientToScreen((HWND)_hwnd, &pt);
+        TabDraggedOutside?.Invoke(_viewModel.Items[_drag.PressedTabIndex].Identity, pt.X, pt.Y);
+    }
+
     private void FinishTabDrag(int clientX, int clientY)
     {
+        bool isOutside = IsTabDraggedOutside(clientX, clientY);
         int index = _drag.PressedTabIndex;
         bool tearOff = _drag.IsTearingOff;
         bool reorder = _drag.IsReordering;
@@ -107,10 +122,11 @@ public sealed unsafe partial class NativeStripWindow
         if (index < 0 || index >= _viewModel.Items.Count) { return; }
 
         WindowIdentity id = _viewModel.Items[index].Identity;
+        System.Drawing.Point pt = new(clientX, clientY);
+        PInvoke.ClientToScreen((HWND)_hwnd, &pt);
+        if (isOutside && TabDropHandler?.Invoke(id, pt.X, pt.Y) == true) { return; }
         if (tearOff)
         {
-            System.Drawing.Point pt = new(clientX, clientY);
-            PInvoke.ClientToScreen((HWND)_hwnd, &pt);
             if (TabTearOffRequested is not null) { TabTearOffRequested.Invoke(id, pt.X, pt.Y); }
             else { TabDetachRequested?.Invoke(id); }
         }
@@ -182,6 +198,7 @@ public sealed unsafe partial class NativeStripWindow
         bool started = _drag.DragEventStarted;
         _drag.Reset();
         _renderer.SetReorderInsertIndex(null);
+        TabDragOutsideEnded?.Invoke();
         if (started) { StripDragEnded?.Invoke(); }
     }
 }

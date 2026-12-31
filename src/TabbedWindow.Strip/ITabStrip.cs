@@ -75,6 +75,12 @@ public interface ITabStrip : IDisposable
     event Action<WindowIdentity>? TabDetachRequested;
     event Action<WindowIdentity, int, int>? TabTearOffRequested;
     event Action<WindowIdentity, int>? TabReorderRequested;
+    /// <summary>A tab is being dragged outside this strip. The numbers are the mouse position on the screen.</summary>
+    event Action<WindowIdentity, int, int>? TabDraggedOutside;
+    /// <summary>The dragged tab came back, was released, or the drag was interrupted.</summary>
+    event Action? TabDragOutsideEnded;
+    /// <summary>Asked when a tab is released outside this strip. True means that the tab found a new place.</summary>
+    Func<WindowIdentity, int, int, bool>? TabDropHandler { get; set; }
     event Action<WindowIdentity, TabContextAction, string?>? TabContextActionRequested;
     /// <summary>The rectangle is the place on the screen where a popup for this action belongs.</summary>
     event Action<GroupAction, PixelRect>? GroupActionRequested;

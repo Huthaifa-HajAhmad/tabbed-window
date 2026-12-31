@@ -60,7 +60,8 @@ public sealed class GroupCommandTests
             WindowIdentity chosen = group.Members.Single(m => m.Identity.Hwnd == third.Hwnd).Identity;
 
             host.HandleTabContextAction(group.Id, chosen, TabContextAction.CloseOthers, null);
-            Pump(host, null, 1500);
+            // This thread may get no window events. The regular check every five seconds then finds the closed window.
+            for (int i = 0; i < 60 && host.State.Groups.Single().Members.Count > 2; i++) { Pump(host, null, 100); }
 
             Assert.Equal([first.Hwnd, third.Hwnd], host.State.Groups.Single().Members.Select(m => m.Identity.Hwnd));
             Assert.Equal(chosen, host.State.Groups.Single().ActiveWindow);

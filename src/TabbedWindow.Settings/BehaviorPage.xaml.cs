@@ -23,6 +23,7 @@ public sealed partial class BehaviorPage : ControllerPage
         HkOverflow.Text = s.Hotkeys.ShowOverflow;
         HkDetach.Text = s.Hotkeys.DetachTab;
         HkUngroup.Text = s.Hotkeys.UngroupGroup;
+        HkReopen.Text = s.Hotkeys.ReopenGroup;
         StartWithWindowsToggle.IsOn = Controller.StartWithWindows;
         PauseToggle.IsOn = Controller.AgentStatus?.IsPaused == true;
         // Pausing changes the running app only. It is not a saved setting.
@@ -60,7 +61,7 @@ public sealed partial class BehaviorPage : ControllerPage
         HotkeyConfig hotkeys = new(
             NextTab: HkNextTab.Text, PreviousTab: HkPrevTab.Text, MoveTabLeft: HkMoveLeft.Text, MoveTabRight: HkMoveRight.Text,
             GroupWith: HkGroupWith.Text, ShowOverflow: HkOverflow.Text, DetachTab: HkDetach.Text, UngroupGroup: HkUngroup.Text,
-            CommandPalette: HkPalette.Text);
+            CommandPalette: HkPalette.Text, ReopenGroup: HkReopen.Text);
         await Controller.ApplySettingsAsync(Controller.CurrentSettings with { Hotkeys = hotkeys });
     }
 

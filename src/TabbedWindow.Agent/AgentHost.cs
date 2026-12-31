@@ -19,7 +19,7 @@ public sealed class AgentHost : IDisposable
     private readonly WinEventMonitor _monitor;
     private readonly AppIconExtractor _icons = new();
     private readonly VirtualDesktopManager? _desktops;
-    private readonly DropPreviewWindow _dropPreview;
+    internal DropPreviewWindow DropPreview { get; }
     private readonly TabHoverPreviewWindow _hoverPreview = new();
     private readonly WindowLifecycleBridge _lifecycle;
     private readonly DragGroupingCoordinator _dragGrouping;
@@ -72,21 +72,21 @@ public sealed class AgentHost : IDisposable
             _journal = new RecoveryJournal(journalPath);
             _state = AppState.Create(mode, stripGapDips, StripGeometry.GetStripHeightDips(_visualOptions.TabStyle));
             _desktops = enableVirtualDesktop ? new VirtualDesktopManager() : null;
-            _dropPreview = new DropPreviewWindow(Dispatcher);
+            DropPreview = new DropPreviewWindow(Dispatcher);
             _coordinator = new PendingCoordinator(_windows, () => _state, Dispatch);
             _lifecycle = new WindowLifecycleBridge(_windows, _desktops, () => _state, () => _strips, Dispatch);
             _autoGrouping = new AutoGroupingCoordinator(_ownPid, () => _state, () => _excludedProcesses, () => _isPaused, _lifecycle.IsOnCurrentDesktop);
             _autoGrouping.UpdateConfig(autoGroupingEnabled, autoGroupingRules);
+            DropTargetFinder finder = new(_ownPid, DropPreview.Hwnd, () => _state, () => _strips, () => _excludedProcesses, _lifecycle.IsOnCurrentDesktop);
             _dragGrouping = new DragGroupingCoordinator(
-                _ownPid, _dropPreview,
-                new DropTargetFinder(_ownPid, _dropPreview.Hwnd, () => _state, () => _strips, () => _excludedProcesses, _lifecycle.IsOnCurrentDesktop),
-                DragInput.Windows, () => _excludedProcesses, () => _groupingModifier, () => _isPaused,
+                _ownPid, DropPreview, finder, DragInput.Windows, () => _excludedProcesses, () => _groupingModifier, () => _isPaused,
                 (anchor, incoming, insertIndex) => AttachPair(anchor, incoming, activateIncoming: true, insertIndex));
             _executor = new AgentCommandExecutor(
                 Dispatcher, _windows, _journal, _coordinator, _icons, _lifecycle,
                 () => _visualOptions, _strips, () => _state, Dispatch,
                 (gid, action, anchor) => GroupActionRequested?.Invoke(gid, action, anchor),
                 (win, gid) => _dragGrouping.RecordTearOffCooldown(win, gid),
+                new TabDragCoordinator(finder, DropPreview, () => _isPaused, (tab, group, index) => Dispatch(new MoveTabToGroupRequested(tab, group, index))),
                 HandleTabContextAction);
             _demoLayout = new DemoLayoutCoordinator(() => _state, Dispatch, (narrow, wide, narrowBounds, wideBounds) =>
                 AgentHostHelpers.ApplyDemoBounds(_windows, _coordinator, _executor, _state, narrow, wide, narrowBounds, wideBounds, Dispatch));
@@ -201,7 +201,7 @@ public sealed class AgentHost : IDisposable
         AgentHostHelpers.RestoreAllWindows(_windows, _state);
         foreach (ITabStrip strip in _strips.Values) { strip.Dispose(); }
         _strips.Clear();
-        _dropPreview?.Dispose();
+        DropPreview?.Dispose();
         _icons?.Dispose();
         _desktops?.Dispose();
         if (_initialized) { _journal?.Clear(); }
@@ -233,7 +233,7 @@ public sealed class AgentHost : IDisposable
     {
         if (kind == ObservedWinEventKind.ForegroundChanged) { _executor.RepairAllZOrders(); _lifecycle.SyncVirtualDesktops(); TryAutoGroupWindow(hwnd); StateChanged?.Invoke(); }
         else if (kind == ObservedWinEventKind.WindowShown) { TryAutoGroupWindow(hwnd); }
-        else if (kind == ObservedWinEventKind.MoveSizeStart && !_isPaused && IsGroupEligible(hwnd) && WindowInspector.TryGetIdentity(hwnd) is { } s) { _dragGrouping.BeginDrag(hwnd, s); }
+        else if (kind == ObservedWinEventKind.MoveSizeStart && WindowInspector.TryGetIdentity(hwnd) is { } s) { _dragGrouping.BeginDrag(hwnd, s); }
         else if (kind == ObservedWinEventKind.MoveSizeEnd && WindowInspector.TryGetIdentity(hwnd) is { } e) { _ = _dragGrouping.TryCompleteDrop(hwnd, e); }
         else if (kind == ObservedWinEventKind.Destroyed) { _dragGrouping.Cancel(hwnd); _autoGrouping.PruneWindow(hwnd); }
     }
@@ -279,7 +279,7 @@ public sealed class AgentHost : IDisposable
 
     private void ApplyVisualOptions()
     {
-        _dropPreview.ApplyVisualOptions(_visualOptions);
+        DropPreview.ApplyVisualOptions(_visualOptions);
         _hoverPreview.ApplyVisualOptions(_visualOptions);
         foreach (ITabStrip strip in _strips.Values) { strip.ApplyVisualOptions(_visualOptions); }
     }

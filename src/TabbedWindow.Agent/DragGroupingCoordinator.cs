@@ -26,6 +26,8 @@ internal sealed class DragGroupingCoordinator(
     private sealed record DragSession(WindowIdentity Source, PixelRect StartBounds, uint StartDpi, bool IsMouseDrag)
     {
         public bool CancelledByEscape { get; init; }
+        /// <summary>Why the dragged window can never join a group. The preview then says so.</summary>
+        public WindowExclusionReason Refusal { get; init; }
         public (nint Hwnd, bool IsAddButton) HoverKey { get; init; }
         public long HoverStartTickMs { get; init; }
     }
@@ -41,9 +43,12 @@ internal sealed class DragGroupingCoordinator(
     public void BeginDrag(nint hwnd, WindowIdentity id)
     {
         preview.Hide();
-        _active = isPaused() || WindowInspector.TryGetExtendedFrameBounds(hwnd) is not { } bounds
-            ? null
-            : new DragSession(id, bounds, WindowInspector.GetWindowDpi(hwnd), input.IsMouseButtonDown());
+        _active = null;
+        if (isPaused() || WindowInspector.TryGetExtendedFrameBounds(hwnd) is not { } bounds) { return; }
+        // Tool windows, pop-ups and similar are never meant to be grouped, so they need no explanation.
+        WindowExclusionReason reason = WindowEligibilityInspector.EvaluateEligibility(hwnd, ownPid, getExcluded()).Reason;
+        if (reason is not (WindowExclusionReason.None or WindowExclusionReason.Elevated or WindowExclusionReason.ExcludedProcess)) { return; }
+        _active = new DragSession(id, bounds, WindowInspector.GetWindowDpi(hwnd), input.IsMouseButtonDown()) { Refusal = reason };
     }
 
     public void Cancel(nint hwnd)
@@ -75,7 +80,7 @@ internal sealed class DragGroupingCoordinator(
 
         (nint, bool) key = (target.Found.Hwnd, target.IsAddButton);
         if (session.HoverKey != key) { _active = session = session with { HoverKey = key, HoverStartTickMs = Environment.TickCount64 }; }
-        if (HasDwelled(session, target)) { preview.Show(finder.Describe(target, session.Source.Hwnd), session.Source.Hwnd); }
+        if (HasDwelled(session, target)) { preview.Show(finder.Describe(target, session.Source.Hwnd, session.Refusal), finder.GetTopWindow(session.Source)); }
         else { preview.Hide(); }
     }
 
@@ -95,7 +100,7 @@ internal sealed class DragGroupingCoordinator(
 
     private DropTarget? FindTarget(DragSession session)
     {
-        if (session.CancelledByEscape || !session.IsMouseDrag || input.GetCursor() is not { } cursor || IsResizeGesture(session)) { return null; }
+        if (session.CancelledByEscape || input.IsEscapeDown() || !session.IsMouseDrag || input.GetCursor() is not { } cursor || IsResizeGesture(session)) { return null; }
         DropTarget? target = finder.Find(session.Source, cursor.X, cursor.Y, input.IsModifierDown(getModifier()));
         return target?.Group is { } group && IsInCooldown(session.Source, group.Id) ? null : target;
     }

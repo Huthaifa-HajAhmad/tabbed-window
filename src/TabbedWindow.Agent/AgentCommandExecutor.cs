@@ -21,6 +21,7 @@ internal sealed class AgentCommandExecutor(
     Action<WindowEvent> dispatch,
     Action<Guid, GroupAction, PixelRect> onGroupAction,
     Action<WindowIdentity, Guid> onTearOffCooldown,
+    TabDragCoordinator tabDrag,
     Action<Guid, WindowIdentity, TabContextAction, string?> onTabContextAction)
 {
     private (Guid GroupId, int OffsetX, int OffsetY, PixelRect StartBounds)? _activeStripDrag;
@@ -78,6 +79,7 @@ internal sealed class AgentCommandExecutor(
         if (strips.Remove(groupId, out ITabStrip? dead))
         {
             dead.Dispose();
+            tabDrag.Hide(); // The strip can end while one of its tabs is being dragged.
             if (strips.Count == 0) { dispatcher.TrimGraphicsMemory(); }
         }
     }
@@ -164,6 +166,9 @@ internal sealed class AgentCommandExecutor(
         strip.TabSelected += id => dispatch(new SwitchTabRequested(cmd.GroupId, id));
         strip.TabCloseRequested += id => CloseTab(cmd.GroupId, id);
         strip.TabTearOffRequested += (id, x, y) => TearOffTab(cmd.GroupId, id, x, y);
+        strip.TabDraggedOutside += tabDrag.Hover;
+        strip.TabDragOutsideEnded += tabDrag.Hide;
+        strip.TabDropHandler = tabDrag.TryDrop;
         strip.TabReorderRequested += (id, newIndex) => dispatch(new ReorderTabRequested(cmd.GroupId, id, newIndex));
         strip.TabContextActionRequested += (id, action, arg) => onTabContextAction(cmd.GroupId, id, action, arg);
         strip.GroupActionRequested += (action, anchor) => onGroupAction(cmd.GroupId, action, anchor);
@@ -235,8 +240,7 @@ internal sealed class AgentCommandExecutor(
     {
         if (_activeStripDrag is not { } drag) { return; }
         _activeStripDrag = null;
-        TabGroup? group = getState().FindGroupById(drag.GroupId);
-        if (group is null) { return; }
+        if (getState().FindGroupById(drag.GroupId) is not { } group) { return; }
         nint hwnd = group.ActiveWindow.Hwnd;
         if (WindowInspector.TryGetExtendedFrameBounds(hwnd) is { } bounds)
         {
@@ -270,8 +274,7 @@ internal sealed class AgentCommandExecutor(
     private void ActivateTarget(WindowIdentity target)
     {
         TabGroup? group = getState().FindGroupByWindow(target);
-        if (group is null) { return; }
-        if (group.ActiveWindow == target)
+        if (group is null || group.ActiveWindow == target)
         {
             if (WindowInspector.TryGetIdentity(target.Hwnd) == target) { _ = WindowController.ActivateWindow(target.Hwnd); }
             return;

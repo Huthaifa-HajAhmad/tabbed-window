@@ -11,6 +11,10 @@ public sealed record GroupWindowsRequested(
     bool ActivateIncoming = false,
     int? InsertIndex = null) : WindowEvent;
 
+/// <summary>The user dragged a tab from its strip to the strip of another group.</summary>
+/// <param name="InsertIndex">Position of the tab. Null means after the last tab.</param>
+public sealed record MoveTabToGroupRequested(WindowIdentity Window, Guid TargetGroupId, int? InsertIndex) : WindowEvent;
+
 public sealed record SwitchTabRequested(Guid GroupId, WindowIdentity Target) : WindowEvent;
 
 public sealed record WindowActivated(WindowIdentity Window) : WindowEvent;
