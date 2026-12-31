@@ -38,7 +38,7 @@ public sealed class GroupReducerPropertyTests
         WindowIdentity b = Windows[rng.Next(Windows.Length)];
         PixelRect rect = new(100 + rng.Next(400), 80 + rng.Next(200), 900 + rng.Next(300), 700 + rng.Next(200));
 
-        return (rng.Next(25)) switch
+        return (rng.Next(26)) switch
         {
             0 => new GroupWindowsRequested(new(a, $"Win {step}", rect, 96, WorkArea), new(b, $"Win {step}B", rect, 96, WorkArea), rng.Next(2) == 0),
             1 when state.Groups.Count > 0 => new SwitchTabRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a),
@@ -64,6 +64,7 @@ public sealed class GroupReducerPropertyTests
             21 when state.Groups.Count > 0 => new SetTabCustomTitleRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a, rng.Next(2) == 0 ? $"Custom {step}" : null),
             22 when state.Groups.Count > 0 => new SetTabAccentColorRequested(state.Groups[rng.Next(state.Groups.Count)].Id, a, rng.Next(2) == 0 ? "#2563EB" : null),
             23 => new StripHeightChanged(rng.Next(2) == 0 ? StripGeometry.CompactStripHeightDips : StripGeometry.StripHeightDips),
+            24 when state.EndedGroups.Count > 0 => new ReopenGroupRequested(state.EndedGroups[^1], [.. state.EndedGroups[^1].Members.Select(m => m with { Bounds = rect, IsMinimized = rng.Next(2) == 0 })]),
             _ => new WindowDestroyed(a)
         };
     }

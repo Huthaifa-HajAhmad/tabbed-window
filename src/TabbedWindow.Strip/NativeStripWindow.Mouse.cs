@@ -75,7 +75,9 @@ public sealed unsafe partial class NativeStripWindow
     private void HandleDoubleClick(LPARAM lParam)
     {
         (int x, int y) = UnpackPoint(lParam);
-        if (!TryPressButton(_renderer.HitTest(x, y))) { MaximizeToggleRequested?.Invoke(); }
+        StripHitResult hit = _renderer.HitTest(x, y);
+        if (hit.IsCloseButton) { HandleLeftDown(lParam); }
+        else if (!TryPressButton(hit)) { MaximizeToggleRequested?.Invoke(); }
     }
 
     private void RequestGroupAction(GroupAction action, PixelRect? anchor = null)
@@ -147,7 +149,7 @@ public sealed unsafe partial class NativeStripWindow
         System.Drawing.Point pt = new(x, y); PInvoke.ClientToScreen((HWND)_hwnd, &pt); _renderer.CancelHoverPreview();
         if (hit.TabIndex < 0 || hit.TabIndex >= _viewModel.Items.Count) { ShowGroupMenu(pt.X, pt.Y); return; }
         TabStripItem item = _viewModel.Items[hit.TabIndex];
-        if (StripTabContextMenu.Show(_visualOptions, TitleBarColor, pt.X, pt.Y, item) is { } chosen && !_disposed) { TabContextActionRequested?.Invoke(item.Identity, chosen.Action, chosen.Argument); }
+        if (StripTabContextMenu.Show(_visualOptions, TitleBarColor, pt.X, pt.Y, item, _viewModel.Items.Any(other => other != item && !other.IsPinned)) is { } chosen && !_disposed) { TabContextActionRequested?.Invoke(item.Identity, chosen.Action, chosen.Argument); }
     }
 
     // A menu stays open for as long as the user likes. The group, and with it this strip, can end meanwhile.

@@ -5,60 +5,33 @@ using TabbedWindow.Strip;
 namespace TabbedWindow.Agent;
 
 /// <summary>
-/// Manages live modifier+drag grouping, 80 ms hover dwell preview, latched Escape cancellation,
-/// obstruction checks, and 500 ms post-tear-off recapture cooldown. Polls only during active drags.
+/// Follows one window drag from start to end: shows where the window would land, and groups it on release.
+/// Escape cancels the drag, and a tab that was just torn off does not jump back for 500 ms. Polls only during active drags.
 /// </summary>
-internal sealed class DragGroupingCoordinator
+internal sealed class DragGroupingCoordinator(
+    uint ownPid,
+    DropPreviewWindow preview,
+    DropTargetFinder finder,
+    DragInput input,
+    Func<IReadOnlyList<string>> getExcluded,
+    Func<GroupingModifier> getModifier,
+    Func<bool> isPaused,
+    Func<nint, nint, int?, bool> attachIncoming)
 {
     private const long HoverDwellMs = 80;
+    // Without the modifier key, the user can also just be passing over the button.
+    private const long AddButtonDwellMs = 250;
     private const long TearOffCooldownMs = 500;
 
-    private sealed record DragSession(
-        WindowIdentity Source,
-        PixelRect StartBounds,
-        uint StartDpi,
-        bool IsMouseDrag,
-        bool CancelledByEscape,
-        nint HoverKeyHwnd,
-        long HoverStartTickMs,
-        DropTargetCandidate? Candidate,
-        int? InsertIndex);
-
-    private readonly uint _ownPid;
-    private readonly DropPreviewWindow _preview;
-    private readonly Func<AppState> _getState;
-    private readonly Func<Dictionary<Guid, ITabStrip>> _getStrips;
-    private readonly Func<IReadOnlyList<string>> _getExcluded;
-    private readonly Func<GroupingModifier> _getModifier;
-    private readonly Func<bool> _isPaused;
-    private readonly Func<nint, bool>? _isOnCurrentDesktop;
-    private readonly Action<nint, nint, int?> _attachIncoming;
+    private sealed record DragSession(WindowIdentity Source, PixelRect StartBounds, uint StartDpi, bool IsMouseDrag)
+    {
+        public bool CancelledByEscape { get; init; }
+        public (nint Hwnd, bool IsAddButton) HoverKey { get; init; }
+        public long HoverStartTickMs { get; init; }
+    }
 
     private readonly Dictionary<(WindowIdentity Window, Guid GroupId), long> _cooldowns = [];
     private DragSession? _active;
-    private Guid? _highlightedStripGroup;
-
-    public DragGroupingCoordinator(
-        uint ownPid,
-        DropPreviewWindow preview,
-        Func<AppState> getState,
-        Func<Dictionary<Guid, ITabStrip>> getStrips,
-        Func<IReadOnlyList<string>> getExcluded,
-        Func<GroupingModifier> getModifier,
-        Func<bool> isPaused,
-        Func<nint, bool>? isOnCurrentDesktop,
-        Action<nint, nint, int?> attachIncoming)
-    {
-        _ownPid = ownPid;
-        _preview = preview;
-        _getState = getState;
-        _getStrips = getStrips;
-        _getExcluded = getExcluded;
-        _getModifier = getModifier;
-        _isPaused = isPaused;
-        _isOnCurrentDesktop = isOnCurrentDesktop;
-        _attachIncoming = attachIncoming;
-    }
 
     public bool HasActiveDrag => _active is not null;
 
@@ -67,197 +40,88 @@ internal sealed class DragGroupingCoordinator
 
     public void BeginDrag(nint hwnd, WindowIdentity id)
     {
-        ClearPreviewAndHighlight();
-        if (_isPaused() || WindowInspector.TryGetExtendedFrameBounds(hwnd) is not { } startBounds) { _active = null; return; }
-        bool isMouse = WindowEligibilityInspector.IsPrimaryMouseButtonDown();
-        uint startDpi = WindowInspector.GetWindowDpi(hwnd);
-        _active = new DragSession(id, startBounds, startDpi, isMouse, CancelledByEscape: false, HoverKeyHwnd: 0, HoverStartTickMs: 0, Candidate: null, InsertIndex: null);
+        preview.Hide();
+        _active = isPaused() || WindowInspector.TryGetExtendedFrameBounds(hwnd) is not { } bounds
+            ? null
+            : new DragSession(id, bounds, WindowInspector.GetWindowDpi(hwnd), input.IsMouseButtonDown());
     }
 
     public void Cancel(nint hwnd)
     {
-        if (_active is { } s && s.Source.Hwnd == hwnd)
-        {
-            _active = null;
-            ClearPreviewAndHighlight();
-        }
+        if (_active?.Source.Hwnd != hwnd) { return; }
+        _active = null;
+        preview.Hide();
     }
+
+    public void HidePreview() => preview.Hide();
 
     public void Poll()
     {
         if (_active is not { } session) { return; }
-        if (WindowInspector.TryGetIdentity(session.Source.Hwnd) != session.Source || _isPaused())
+        if (WindowInspector.TryGetIdentity(session.Source.Hwnd) != session.Source || isPaused())
         {
             _active = null;
-            ClearPreviewAndHighlight();
+            preview.Hide();
             return;
         }
 
-        if (WindowEligibilityInspector.IsEscapeDown())
+        if (input.IsEscapeDown()) { _active = session = session with { CancelledByEscape = true }; }
+        if (FindTarget(session) is not { } target)
         {
-            _active = session with { CancelledByEscape = true, Candidate = null, HoverKeyHwnd = 0 };
-            ClearPreviewAndHighlight();
+            _active = session with { HoverKey = default };
+            preview.Hide();
             return;
         }
 
-        if (session.CancelledByEscape || !session.IsMouseDrag || !WindowEligibilityInspector.IsModifierDown(_getModifier()))
-        {
-            _active = session with { Candidate = null, HoverKeyHwnd = 0 };
-            ClearPreviewAndHighlight();
-            return;
-        }
-
-        if (IsResizeGesture(session) || !WindowEligibilityInspector.TryGetCursorPosition(out int x, out int y))
-        {
-            _active = session with { Candidate = null, HoverKeyHwnd = 0 };
-            ClearPreviewAndHighlight();
-            return;
-        }
-
-        DropTargetCandidate? candidate = ScanCandidate(x, y, session.Source);
-        UpdateHoverAndPreview(session, candidate, x);
+        (nint, bool) key = (target.Found.Hwnd, target.IsAddButton);
+        if (session.HoverKey != key) { _active = session = session with { HoverKey = key, HoverStartTickMs = Environment.TickCount64 }; }
+        if (HasDwelled(session, target)) { preview.Show(finder.Describe(target, session.Source.Hwnd), session.Source.Hwnd); }
+        else { preview.Hide(); }
     }
 
+    /// <summary>Groups the window when it was released on a target. Returns false when this was an ordinary move.</summary>
     public bool TryCompleteDrop(nint hwnd, WindowIdentity id)
     {
         DragSession? session = _active;
         _active = null;
-        ClearPreviewAndHighlight();
-        if (session is null || !CanCompleteSession(session, hwnd, id)) { return false; }
-        if (!WindowEligibilityInspector.TryGetCursorPosition(out int x, out int y)) { return false; }
-
-        DropTargetCandidate? candidate = ScanCandidate(x, y, id);
-        if (candidate is not { IsRefused: false } target) { return false; }
-        if (!ResolveDropTarget(target, x, hwnd, out nint anchorHwnd, out int? insertIndex)) { return false; }
-        _attachIncoming(anchorHwnd, hwnd, insertIndex);
-        return true;
+        preview.Hide();
+        if (session is null || session.Source != id || isPaused() || WindowInspector.TryGetIdentity(hwnd) != id) { return false; }
+        if (FindTarget(session) is not { Found.IsRefused: false } target) { return false; }
+        // The user must have seen the cue first, because no key shows the intention.
+        if (!input.IsModifierDown(getModifier()) && !(session.HoverKey == (target.Found.Hwnd, true) && HasDwelled(session, target))) { return false; }
+        if (!WindowEligibilityInspector.EvaluateEligibility(hwnd, ownPid, getExcluded()).IsEligible) { return false; }
+        return attachIncoming(target.Anchor, hwnd, target.InsertIndex);
     }
 
-    private bool ResolveDropTarget(DropTargetCandidate target, int cursorX, nint draggedHwnd, out nint anchorHwnd, out int? insertIndex)
+    private DropTarget? FindTarget(DragSession session)
     {
-        anchorHwnd = 0;
-        insertIndex = null;
-        if (!WindowEligibilityInspector.EvaluateEligibility(draggedHwnd, _ownPid, _getExcluded()).IsEligible) { return false; }
-        anchorHwnd = target.ExistingGroupId is { } gid
-            ? _getState().FindGroupById(gid)?.ActiveWindow.Hwnd ?? 0
-            : target.Hwnd;
-        if (anchorHwnd == 0 || anchorHwnd == draggedHwnd) { return false; }
-        if (target.ExistingGroupId is { } stripGid && _getStrips().TryGetValue(stripGid, out ITabStrip? strip))
-        {
-            insertIndex = ComputeStripInsertIndex(strip, cursorX, target.TargetBounds, target.TargetDpi);
-        }
-        return true;
+        if (session.CancelledByEscape || !session.IsMouseDrag || input.GetCursor() is not { } cursor || IsResizeGesture(session)) { return null; }
+        DropTarget? target = finder.Find(session.Source, cursor.X, cursor.Y, input.IsModifierDown(getModifier()));
+        return target?.Group is { } group && IsInCooldown(session.Source, group.Id) ? null : target;
     }
 
-    private bool CanCompleteSession(DragSession session, nint hwnd, WindowIdentity id) =>
-        session.Source == id
-        && !session.CancelledByEscape
-        && session.IsMouseDrag
-        && !_isPaused()
-        && WindowEligibilityInspector.IsModifierDown(_getModifier())
-        && !IsResizeGesture(session)
-        && WindowInspector.TryGetIdentity(hwnd) == id;
-
-    public void HidePreview() => ClearPreviewAndHighlight();
-
-    private DropTargetCandidate? ScanCandidate(int x, int y, WindowIdentity source)
+    private bool HasDwelled(DragSession session, DropTarget target)
     {
-        Dictionary<nint, Guid> stripMap = BuildStripMap();
-        DropTargetCandidate? raw = WindowDropScanner.FindDropTarget(
-            x, y, source.Hwnd, _preview.Hwnd, stripMap, _ownPid, _getExcluded(), _getState().StripGapDips, _isOnCurrentDesktop, _getState().StripHeightDips);
-        if (raw is not { } candidate) { return null; }
-
-        Guid? targetGroupId = candidate.ExistingGroupId ?? _getState().FindGroupByWindow(WindowInspector.TryGetIdentity(candidate.Hwnd) ?? default)?.Id;
-        if (targetGroupId is { } gid && IsInCooldown(source, gid)) { return null; }
-        return candidate;
+        long needed = target.IsAddButton && !input.IsModifierDown(getModifier()) ? AddButtonDwellMs : HoverDwellMs;
+        return Environment.TickCount64 - session.HoverStartTickMs >= needed;
     }
 
-    private void UpdateHoverAndPreview(DragSession session, DropTargetCandidate? candidate, int cursorX)
-    {
-        if (candidate is not { } target)
-        {
-            _active = session with { Candidate = null, HoverKeyHwnd = 0 };
-            ClearPreviewAndHighlight();
-            return;
-        }
-
-        long now = Environment.TickCount64;
-        long hoverStart = session.HoverKeyHwnd == target.Hwnd ? session.HoverStartTickMs : now;
-        _active = session with { Candidate = target, HoverKeyHwnd = target.Hwnd, HoverStartTickMs = hoverStart };
-        if (now - hoverStart < HoverDwellMs) { return; }
-
-        if (target.ExistingGroupId is { } groupId && _getStrips().TryGetValue(groupId, out ITabStrip? strip))
-        {
-            _preview.Hide();
-            int insertIndex = ComputeStripInsertIndex(strip, cursorX, target.TargetBounds, target.TargetDpi);
-            _active = _active with { InsertIndex = insertIndex };
-            HighlightExistingStrip(groupId, strip, insertIndex);
-            return;
-        }
-
-        ClearStripHighlight();
-        string targetTitle = WindowInspector.GetWindowTitle(target.Hwnd);
-        string label = target.IsRefused
-            ? (target.RefusedReason == WindowExclusionReason.Elevated ? "This window runs as administrator and can't be grouped" : "This app is excluded in Settings")
-            : string.IsNullOrWhiteSpace(targetTitle) ? "Release to group these windows" : $"Release to group with \"{targetTitle}\"";
-        StripPlacementResult place = StripGeometry.ComputeDocked(target.TargetBounds, target.TargetWorkArea, target.TargetDpi, _getState().StripGapDips, _getState().StripHeightDips);
-        _preview.Show(place.StripRect, target.TargetDpi, label, target.IsRefused, session.Source.Hwnd);
-    }
-
-    private void HighlightExistingStrip(Guid groupId, ITabStrip strip, int insertIndex)
-    {
-        if (_highlightedStripGroup is { } prev && prev != groupId) { ClearStripHighlight(); }
-        _highlightedStripGroup = groupId;
-        strip.SetDropInsertIndex(insertIndex);
-    }
-
-    private static int ComputeStripInsertIndex(ITabStrip strip, int cursorX, PixelRect stripBounds, uint dpi)
-    {
-        _ = dpi;
-        return strip.ComputeDropInsertIndex(cursorX - stripBounds.Left);
-    }
-
-    private void ClearPreviewAndHighlight()
-    {
-        _preview.Hide();
-        ClearStripHighlight();
-    }
-
-    private void ClearStripHighlight()
-    {
-        if (_highlightedStripGroup is { } gid && _getStrips().TryGetValue(gid, out ITabStrip? strip))
-        {
-            strip.SetDropInsertIndex(null);
-        }
-
-        _highlightedStripGroup = null;
-    }
-
-    private Dictionary<nint, Guid> BuildStripMap()
-    {
-        Dictionary<nint, Guid> map = [];
-        foreach ((Guid gid, ITabStrip strip) in _getStrips()) { map[strip.Hwnd] = gid; }
-        return map;
-    }
-
+    // Compares sizes without the display scaling, so that moving to another monitor does not look like a resize.
     private static bool IsResizeGesture(DragSession session)
     {
-        PixelRect? now = WindowInspector.TryGetExtendedFrameBounds(session.Source.Hwnd);
-        if (now is not { } r) { return false; }
-        uint currentDpi = WindowInspector.GetWindowDpi(session.Source.Hwnd);
-        // Compare logical DIP dimensions so dragging across different monitor DPI scales is not mistaken for a resize.
-        double startDipW = r.Width * (DpiScale.BaselineDpi / (double)(currentDpi == 0 ? DpiScale.BaselineDpi : currentDpi));
-        double origDipW = session.StartBounds.Width * (DpiScale.BaselineDpi / (double)(session.StartDpi == 0 ? DpiScale.BaselineDpi : session.StartDpi));
-        double startDipH = r.Height * (DpiScale.BaselineDpi / (double)(currentDpi == 0 ? DpiScale.BaselineDpi : currentDpi));
-        double origDipH = session.StartBounds.Height * (DpiScale.BaselineDpi / (double)(session.StartDpi == 0 ? DpiScale.BaselineDpi : session.StartDpi));
-        return Math.Abs(startDipW - origDipW) > 4.0 || Math.Abs(startDipH - origDipH) > 4.0;
+        if (WindowInspector.TryGetExtendedFrameBounds(session.Source.Hwnd) is not { } now) { return false; }
+        double scaleNow = GetScale(WindowInspector.GetWindowDpi(session.Source.Hwnd)), scaleBefore = GetScale(session.StartDpi);
+        return Math.Abs((now.Width / scaleNow) - (session.StartBounds.Width / scaleBefore)) > 4.0
+            || Math.Abs((now.Height / scaleNow) - (session.StartBounds.Height / scaleBefore)) > 4.0;
     }
+
+    private static double GetScale(uint dpi) => dpi == 0 ? 1.0 : dpi / (double)DpiScale.BaselineDpi;
 
     private bool IsInCooldown(WindowIdentity source, Guid groupId)
     {
-        long now = Environment.TickCount64;
         if (!_cooldowns.TryGetValue((source, groupId), out long expires)) { return false; }
-        if (now >= expires) { _cooldowns.Remove((source, groupId)); return false; }
-        return true;
+        if (Environment.TickCount64 < expires) { return true; }
+        _cooldowns.Remove((source, groupId));
+        return false;
     }
 }

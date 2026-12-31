@@ -28,7 +28,7 @@ public enum ActivityKind
 /// One line of the activity log. It must never hold window titles, folder paths, rule names, workspace
 /// names or typed text, so <see cref="App"/> (a file name such as "code.exe") is its only text field.
 /// </summary>
-public sealed record ActivityEntry(long Id, DateTimeOffset Time, ActivityKind Kind, string? App = null, int? Count = null)
+public sealed record ActivityEntry(long Id, DateTimeOffset Time, ActivityKind Kind, string? App = null, int? Count = null, SettingsAreas? Settings = null)
 {
     public bool IsProblem => Kind is ActivityKind.SwitchFailed or ActivityKind.StoppedResponding
         or ActivityKind.SettingsFileInvalid or ActivityKind.ShortcutsInUse or ActivityKind.ReportFailed;
@@ -52,7 +52,7 @@ public sealed record ActivityEntry(long Id, DateTimeOffset Time, ActivityKind Ki
             ActivityKind.RespondingAgain => $"{app} is responding again.",
             ActivityKind.GroupingPaused => "Grouping was paused.",
             ActivityKind.GroupingResumed => "Grouping was resumed.",
-            ActivityKind.SettingsChanged => "New settings are in use.",
+            ActivityKind.SettingsChanged => Settings is { } areas ? $"Changed settings: {SettingsChanges.Describe(areas)}." : "New settings are in use.",
             ActivityKind.SettingsFileInvalid => "The settings file could not be read.",
             ActivityKind.ShortcutsInUse => $"Shortcuts already used by another app: {Count ?? 0}.",
             ActivityKind.ReportSaved => "A problem report was saved.",
@@ -81,10 +81,10 @@ public sealed class ActivityLog
         _lastId = (startTime ?? DateTimeOffset.UtcNow).ToUnixTimeMilliseconds();
     }
 
-    public void Add(ActivityKind kind, string? app = null, int? count = null)
+    public void Add(ActivityKind kind, string? app = null, int? count = null, SettingsAreas? settings = null)
     {
         string? fileName = string.IsNullOrEmpty(app) ? null : app[(app.LastIndexOfAny(['\\', '/']) + 1)..];
-        _entries.Enqueue(new ActivityEntry(++_lastId, DateTimeOffset.UtcNow, kind, fileName, count));
+        _entries.Enqueue(new ActivityEntry(++_lastId, DateTimeOffset.UtcNow, kind, fileName, count, settings));
         if (_entries.Count > _capacity) { _ = _entries.Dequeue(); }
     }
 

@@ -141,6 +141,15 @@ internal static class StripLayout
         return Math.Clamp(x, pad, m.TabAreaPx - pad);
     }
 
+    /// <summary>A tab-sized place that starts at the insertion line and stays inside the strip.</summary>
+    public static PixelRect GetDropSlotRectPixels(int insertIndex, OverflowLayoutResult overflow, StripMetrics m)
+    {
+        int right = m.WidthPx - m.PadPx;
+        int width = Math.Min((int)Math.Round(Math.Max(StripOverflowLayout.TabMinWidthDip * m.Scale, overflow.TabWidthPx)), right - m.PadPx);
+        int left = Math.Clamp((int)Math.Round(GetInsertLineXPixels(insertIndex, overflow, m)), m.PadPx, right - width);
+        return new PixelRect(left, m.PadPx, left + width, m.HeightPx - m.PadPx);
+    }
+
     public static StripHitResult HitTest(int xPx, int yPx, OverflowLayoutResult overflow, StripMetrics m)
     {
         if (yPx < 0 || yPx >= m.HeightPx || xPx < 0 || xPx >= m.WidthPx)

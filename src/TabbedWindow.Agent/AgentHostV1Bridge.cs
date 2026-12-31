@@ -112,6 +112,18 @@ internal static class AgentHostV1Bridge
         return proc is not null;
     }
 
+    private static void CloseOtherTabs(AgentHost host, AgentCommandExecutor executor, Guid groupId, WindowIdentity kept)
+    {
+        if (host.State.FindGroupById(groupId) is not { } group) { return; }
+        if (group.ActiveWindow != kept)
+        {
+            host.RequestSwitch(groupId, kept);
+            if (group.IsModalBlocked) { return; } // The switch did not happen, and the user now sees the open dialog.
+        }
+
+        foreach (TabMember other in group.Members.Where(m => m.Identity != kept && !m.IsPinned)) { executor.CloseTab(groupId, other.Identity); }
+    }
+
     public static void DispatchContextAction(
         AgentHost host,
         AgentCommandExecutor executor,
@@ -132,6 +144,7 @@ internal static class AgentHostV1Bridge
             case TabContextAction.UndoAutoGroupAndDisableRule: host.UndoAutoGroup(groupId, id, disableRule: true); break;
             case TabContextAction.Detach: host.DetachTab(groupId, id); break;
             case TabContextAction.Close: if (!member.IsPinned) { executor.CloseTab(groupId, id); } break;
+            case TabContextAction.CloseOthers: CloseOtherTabs(host, executor, groupId, id); break;
         }
     }
 }

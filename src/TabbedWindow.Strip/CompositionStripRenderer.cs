@@ -35,7 +35,6 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
     private int _scrollOffset;
     private StripHitResult _hover = StripHitResult.Nothing;
     private long _hoveredTabSinceTickMs;
-    private int? _dropInsertIndex;
     private int? _reorderInsertIndex;
     private string? _noticeText;
     private long _noticeExpiresTickMs;
@@ -169,14 +168,12 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
         int tabIndex = hit.TabIndex;
         if (_hover.TabIndex != tabIndex) { _hoveredTabSinceTickMs = Environment.TickCount64; }
         _hover = hit;
-        int count = _viewModel?.Items.Count ?? 0;
-        bool showPill = tabIndex >= 0 && tabIndex < count && !_viewModel!.Items[tabIndex].IsActive;
+        bool showPill = tabIndex >= 0 && tabIndex < (_viewModel?.Items.Count ?? 0) && !_viewModel!.Items[tabIndex].IsActive;
         PixelRect hoverRect = showPill ? StripLayout.GetVisibleTabRectPixels(tabIndex, _overflow, Metrics) : default;
         _pills.SetHover(hoverRect, Metrics, showPill, _theme.AreAnimationsEnabled);
         Redraw();
     }
 
-    public void SetDropInsertIndex(int? index) { if (_dropInsertIndex != index) { _dropInsertIndex = index; Redraw(); } }
     public void SetReorderInsertIndex(int? index) { if (_reorderInsertIndex != index) { _reorderInsertIndex = index; Redraw(); } }
     public void ShowNotice(string message, int durationMs = 2000) { _noticeText = message; _noticeExpiresTickMs = Environment.TickCount64 + Math.Max(200, durationMs); Redraw(); }
     public void ClearExpiredNotice() { if (_noticeText is not null && Environment.TickCount64 >= _noticeExpiresTickMs) { _noticeText = null; Redraw(); } }
@@ -196,6 +193,9 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
 
     public PixelRect GetAddButtonRectPixels() =>
         StripLayout.GetAddButtonRectPixels(_overflow, Metrics);
+
+    public PixelRect GetDropSlotRectPixels(int insertIndex) =>
+        StripLayout.GetDropSlotRectPixels(insertIndex, _overflow, Metrics);
 
     public void Dispose()
     {
@@ -288,7 +288,7 @@ internal sealed unsafe class CompositionStripRenderer : IDisposable
                 string? activeNotice = _noticeText is not null && Environment.TickCount64 < _noticeExpiresTickMs ? _noticeText : null;
                 if (activeNotice is null) { _noticeText = null; }
                 _painter.DrawStrip(ctx, _viewModel, _theme, _iconCache, new StripPaintState(
-                    Metrics, _overflow, _hover, _reorderInsertIndex ?? _dropInsertIndex, activeNotice));
+                    Metrics, _overflow, _hover, _reorderInsertIndex, activeNotice));
             }
         }
         finally

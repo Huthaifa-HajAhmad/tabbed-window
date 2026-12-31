@@ -94,11 +94,12 @@ internal static class GroupReducerActions
         if (group.DisplayMode == GroupDisplayMode.GroupMaximized && group.SavedRestoreRect is { } restoreRect)
         {
             StripPlacementResult docked = StripGeometry.ComputeDocked(restoreRect, evt.WorkArea, evt.Dpi, state.StripGapDips, state.StripHeightDips);
-            List<TabMember> restoredMembers = ReplaceMemberBounds(group.Members, active.Identity, restoreRect, evt.Dpi, evt.WorkArea);
+            PixelRect restoredBounds = docked.NudgedWindowRect ?? restoreRect;
+            List<TabMember> restoredMembers = ReplaceMemberBounds(group.Members, active.Identity, restoredBounds, evt.Dpi, evt.WorkArea);
             TabGroup restored = group with { Members = restoredMembers, DisplayMode = GroupDisplayMode.Normal, SavedRestoreRect = null };
             AppState nextRestored = ReplaceGroup(state, restored);
             commands.Add(new WriteJournalCommand(nextRestored.Groups));
-            commands.Add(new MoveWindowCommand(active.Identity, restoreRect));
+            commands.Add(new MoveWindowCommand(active.Identity, restoredBounds));
             commands.Add(new MoveStripCommand(group.Id, active.Identity, docked.StripRect, evt.Dpi));
             return nextRestored;
         }
@@ -185,7 +186,7 @@ internal static class GroupReducerActions
         return next;
     }
 
-    private static void MinimizeInactiveMembers(List<TabMember> members, WindowIdentity active, List<EffectCommand> commands)
+    public static void MinimizeInactiveMembers(List<TabMember> members, WindowIdentity active, List<EffectCommand> commands)
     {
         for (int i = 0; i < members.Count; i++)
         {
@@ -255,7 +256,7 @@ internal static class GroupReducerActions
     public static AppState ReplaceGroup(AppState state, TabGroup updated) =>
         state with { Groups = [.. state.Groups.Select(g => g.Id == updated.Id ? updated : g)] };
 
-    private static void RestoreAndStackInactive(
+    public static void RestoreAndStackInactive(
         List<TabMember> members,
         WindowIdentity active,
         PixelRect activeBounds,

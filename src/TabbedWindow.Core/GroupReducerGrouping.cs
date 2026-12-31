@@ -28,6 +28,7 @@ internal static class GroupReducerGrouping
         if (existingIncomingGroup is not null)
         {
             state = GroupReducer.RemoveFromGroup(state, existingIncomingGroup.Id, evt.Incoming.Identity, false, commands);
+            if (state.FindGroupByWindow(evt.Incoming.Identity) is not null) { return state; } // An open dialog keeps it there.
             existingTargetGroup = state.FindGroupByWindow(evt.Target.Identity);
         }
 
@@ -55,7 +56,8 @@ internal static class GroupReducerGrouping
         List<TabMember> ordered = GroupReducerV1.NormalizePinnedPrefix(
             evt.ActivateIncoming ? [inactiveMember, activeMember] : [activeMember, inactiveMember]);
 
-        TabGroup group = new(groupId, ordered, activeMember.Identity, GroupDisplayMode.Normal);
+        PixelRect? restoreRect = FindRestoreRect(evt);
+        TabGroup group = new(groupId, ordered, activeMember.Identity, restoreRect is null ? GroupDisplayMode.Normal : GroupDisplayMode.GroupMaximized, restoreRect);
         AppState next = state with { Groups = [.. state.Groups, group] };
 
         // Write the recovery journal before issuing any command that moves or minimizes windows.
@@ -66,6 +68,15 @@ internal static class GroupReducerGrouping
         commands.Add(new CreateStripCommand(groupId, activeMember.Identity, placement.StripRect, activeMember.Dpi, group.Members, activeMember.Identity));
         GroupReducerActions.EmitInactivePlacement(state.InactiveMode, inactiveMember.Identity, activeMember.Identity, activeBounds, commands);
         return next;
+    }
+
+    // A group on a maximized window is maximized too. Null means that the target has a normal size.
+    private static PixelRect? FindRestoreRect(GroupWindowsRequested evt)
+    {
+        PixelRect area = evt.Target.WorkArea;
+        if (!StripGeometry.FillsWorkArea(evt.Target.Bounds, area)) { return null; }
+        bool hasOwnSize = evt.ActivateIncoming && evt.Incoming.WorkArea == area && !StripGeometry.FillsWorkArea(evt.Incoming.Bounds, area);
+        return hasOwnSize ? evt.Incoming.Bounds : StripGeometry.GetDefaultRestoreRect(area);
     }
 
     private static AppState AddMemberToExistingGroup(

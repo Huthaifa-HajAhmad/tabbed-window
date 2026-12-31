@@ -106,6 +106,45 @@ public sealed class ActivityLogTests
         Assert.Equal(sentences.Count, sentences.Distinct().Count());
     }
 
+    [Fact]
+    public void SettingsLine_SaysWhatChanged()
+    {
+        AppSettings before = AppSettings.Default;
+        AppSettings after = before with { TabStyle = TabStripStyle.Pill, Look = new TabLook(ColorTheme.Ocean), ExcludedProcesses = ["secret.exe"] };
+
+        SettingsAreas areas = SettingsChanges.Find(before, after);
+        string line = new ActivityEntry(1, default, ActivityKind.SettingsChanged, Settings: areas).Describe();
+
+        Assert.Equal("Changed settings: theme, tab style, excluded apps.", line);
+    }
+
+    [Fact]
+    public void SettingsWithEqualContent_AreNoChange()
+    {
+        AppSettings settings = AppSettings.Default, copy = settings with { ExcludedProcesses = [.. settings.ExcludedProcesses], AutoGroupingRules = [], Look = new TabLook() };
+
+        Assert.Equal(SettingsAreas.None, SettingsChanges.Find(settings, copy));
+    }
+
+    [Fact]
+    public void EverySetting_BelongsToAnArea()
+    {
+        AppSettings s = AppSettings.Default;
+        TabLook look = s.Look!;
+        List<AppSettings> edits =
+        [
+            s with { InactiveMode = InactiveWindowMode.Stacked }, s with { BackdropTier = BackdropTier.SystemTransient }, s with { StripGapDips = 5 },
+            s with { GroupingModifier = GroupingModifier.Alt }, s with { ExcludedProcesses = [] }, s with { Hotkeys = s.Hotkeys with { NextTab = "Alt+N" } },
+            s with { TabStyle = TabStripStyle.Pill }, s with { TintOpacityPercent = 10 }, s with { AccentColorHex = "#112233" }, s with { HoverPreviewsEnabled = false },
+            s with { AutoGroupingEnabled = true }, s with { AutoGroupingRules = [new(Guid.NewGuid(), "R", true, "a.exe", null)] }, s with { UpdatePolicy = UpdateCheckPolicy.Disabled },
+            s with { Look = look with { Theme = ColorTheme.Rose } }, s with { Look = look with { Mode = ColorMode.Dark } }, s with { Look = look with { CornerRadiusDips = 1 } },
+            s with { Look = look with { MaxTabWidthDips = 150 } }, s with { Look = look with { TextSizeDips = 15 } }, s with { Look = look with { ShowIcons = false } },
+            s with { Look = look with { CloseButton = CloseButtonVisibility.Always } }, s with { Look = look with { ShowAddButton = false } }
+        ];
+
+        Assert.All(edits, edit => Assert.NotEqual(SettingsAreas.None, SettingsChanges.Find(s, edit)));
+    }
+
     private static (AppState After, IReadOnlyList<ActivityChange> Changes) Step(AppState before, WindowEvent evt)
     {
         AppState after = GroupReducer.Reduce(before, evt).State;

@@ -59,6 +59,8 @@ public sealed record TabGroup(
     bool IsDesktopHidden = false,
     bool IsModalBlocked = false)
 {
+    public bool IsMaximized => DisplayMode == GroupDisplayMode.GroupMaximized;
+
     public bool ShouldHideStrip =>
         DisplayMode == GroupDisplayMode.FullscreenHidden || IsMinimizedHidden || IsDesktopHidden;
 
@@ -85,7 +87,12 @@ public sealed record AppState(
     int StripGapDips = 0,
     int StripHeightDips = StripGeometry.StripHeightDips)
 {
+    public const int MaxEndedGroups = 5;
+
     public Guid? LastUsedGroupId { get; init; }
+
+    /// <summary>Groups that the user ended, newest last. "Reopen last group" uses them.</summary>
+    public IReadOnlyList<TabGroup> EndedGroups { get; init; } = [];
 
     public static AppState Create(
         InactiveWindowMode mode = InactiveWindowMode.AlwaysMinimized,

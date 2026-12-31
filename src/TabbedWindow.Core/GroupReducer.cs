@@ -41,10 +41,24 @@ public static class GroupReducer
             AutoGroupWindowRequested e => GroupReducerV1.HandleAutoGroupWindow(state, e, commands),
             UndoAutoGroupRequested e => RemoveFromGroup(state, e.GroupId, e.Window, isDestroyed: false, commands),
             RecoverGroupRequested e => GroupReducerExtended.HandleRecoverGroup(state, e, commands),
+            ReopenGroupRequested e => GroupReducerEnded.HandleReopen(state, e, commands),
             _ => state
         };
 
-        return new ReduceResult(RememberUsedGroup(next, evt), commands);
+        TellStripsAboutMaximize(state, next, commands);
+        return new ReduceResult(GroupReducerEnded.Remember(state, RememberUsedGroup(next, evt), evt), commands);
+    }
+
+    // The menu of a strip offers "Maximize" or "Restore size", so the strip must know about every change of the mode.
+    private static void TellStripsAboutMaximize(AppState before, AppState after, List<EffectCommand> commands)
+    {
+        if (ReferenceEquals(before.Groups, after.Groups)) { return; }
+        foreach (TabGroup group in after.Groups)
+        {
+            if (before.FindGroupById(group.Id) is not { } earlier || earlier.IsMaximized == group.IsMaximized) { continue; }
+            if (commands.Any(c => c is UpdateStripTabsCommand u && u.GroupId == group.Id)) { continue; }
+            commands.Add(new UpdateStripTabsCommand(group.Id, group.Members, group.ActiveWindow));
+        }
     }
 
     private static AppState RememberUsedGroup(AppState state, WindowEvent evt)
@@ -52,6 +66,7 @@ public static class GroupReducer
         WindowIdentity? used = evt switch
         {
             GroupWindowsRequested e => e.Target.Identity,
+            ReopenGroupRequested e => e.OpenWindows.Count > 0 ? e.OpenWindows[0].Identity : null,
             SwitchTabRequested e => e.Target,
             WindowActivated e => e.Window,
             _ => null
@@ -171,7 +186,9 @@ public static class GroupReducer
         if (remaining.Count < 2) { return DissolveGroup(state, group, remaining, commands); }
 
         bool promotingNewActive = group.ActiveWindow == target;
-        int promoteIndex = removedIndex < remaining.Count ? removedIndex : remaining.Count - 1;
+        // The user can already have chosen the next tab, which is then still on its way to the front.
+        int chosenIndex = group.PendingActiveWindow is { } pending ? GroupReducerExtended.FindMemberIndex(remaining, pending) : -1;
+        int promoteIndex = chosenIndex >= 0 ? chosenIndex : Math.Min(removedIndex, remaining.Count - 1);
         bool promotedWasMinimized = promotingNewActive && remaining[promoteIndex].IsMinimized;
         WindowIdentity nextActive = promotingNewActive ? remaining[promoteIndex].Identity : group.ActiveWindow;
         if (promotingNewActive) { remaining[promoteIndex] = remaining[promoteIndex] with { IsMinimized = false, Bounds = sharedBounds }; }
@@ -190,7 +207,9 @@ public static class GroupReducer
             Members = remaining,
             ActiveWindow = nextActive,
             PendingActiveWindow = group.PendingActiveWindow == removed ? null : group.PendingActiveWindow,
-            IsModalBlocked = promotingNewActive ? false : group.IsModalBlocked
+            IsModalBlocked = promotingNewActive ? false : group.IsModalBlocked,
+            // The user drags the active window. When it leaves the group, the drag no longer belongs to the group.
+            IsDragging = !promotingNewActive && group.IsDragging
         };
 
     private static void EmitPromotedActiveCommands(

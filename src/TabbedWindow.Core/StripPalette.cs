@@ -30,12 +30,27 @@ public sealed record StripPalette(
     public static RgbColor GetDefaultTitleBar(bool isLight) => isLight ? new(243, 243, 243) : new(32, 32, 32);
 
     /// <summary>Changes the strip colors for styles that need more than the theme. Popups keep the original colors.</summary>
-    public StripPalette ForStyle(TabStripStyle style, TabLook look, RgbColor titleBar) => style switch
+    public StripPalette ForStyle(TabStripStyle style, TabLook look, RgbColor titleBar)
     {
-        TabStripStyle.Filled => this with { ActiveTab = Accent, ActiveText = Accent.GetReadableText() },
-        TabStripStyle.Blended => BlendInto(look.FollowsTitleBar ? titleBar : Strip),
-        _ => this
-    };
+        StripPalette colors = look.FollowsTitleBar ? ContinueTitleBar(style, titleBar) : style == TabStripStyle.Blended ? BlendInto(Strip) : this;
+        return style == TabStripStyle.Filled ? colors with { ActiveTab = colors.Accent, ActiveText = colors.Accent.GetReadableText() } : colors;
+    }
+
+    // A connected tab becomes one piece with its window. In the other styles, the whole strip does.
+    private StripPalette ContinueTitleBar(TabStripStyle style, RgbColor titleBar)
+    {
+        if (style != TabStripStyle.Connected) { return BlendInto(titleBar); }
+        RgbColor ink = titleBar.GetReadableText();
+        RgbColor darker = titleBar.Mix(RgbColor.Black, ink == RgbColor.Black ? 0.09 : 0.35);
+        bool canGetDarker = RgbColor.Contrast(darker, titleBar) >= 1.15;
+        return BlendInto(canGetDarker ? darker : titleBar.Mix(ink, 0.12)) with
+        {
+            ActiveTab = titleBar,
+            ActiveText = ink,
+            Accent = Accent.WithContrastOn(titleBar, 3.0),
+            Selection = titleBar.Mix(ink, 0.12)
+        };
+    }
 
     private StripPalette BlendInto(RgbColor background)
     {

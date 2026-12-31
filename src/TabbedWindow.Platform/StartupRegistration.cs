@@ -10,6 +10,8 @@ public sealed class StartupRegistration
 {
     public const string DefaultRunSubKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public const string DefaultValueName = "TabbedWindow";
+    /// <summary>Tells the app that Windows started it, and not the user.</summary>
+    public const string StartupFlag = "--startup";
 
     private readonly string _subKeyPath;
     private readonly string _valueName;
@@ -51,6 +53,6 @@ public sealed class StartupRegistration
         }
 
         using RegistryKey runKey = Registry.CurrentUser.CreateSubKey(_subKeyPath, writable: true);
-        runKey.SetValue(_valueName, $"\"{Path.GetFullPath(exe)}\"", RegistryValueKind.String);
+        runKey.SetValue(_valueName, $"\"{Path.GetFullPath(exe)}\" {StartupFlag}", RegistryValueKind.String);
     }
 }

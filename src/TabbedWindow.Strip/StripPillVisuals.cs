@@ -25,6 +25,7 @@ internal sealed class StripPillVisuals : IDisposable
     private CompositionColorBrush? _activeStroke;
     private CompositionColorBrush? _underlineFill;
     private TabStripStyle _style = TabStripStyle.Pill;
+    private AccentMark _accentMark;
     private bool _disposed;
 
     public ShapeVisual HoverVisual => _hoverVisual;
@@ -58,6 +59,7 @@ internal sealed class StripPillVisuals : IDisposable
     public void ApplyTheme(StripTheme theme, string? activeAccentHex = null)
     {
         _style = theme.TabStyle;
+        _accentMark = theme.AccentMark;
         Windows.UI.Color fill = _style == TabStripStyle.Underlined ? theme.UnderlinedActiveFill : theme.ActivePillFill;
         ReplaceColorBrush(ref _hoverFill, theme.HoverPillFill, brush => _hoverShape.FillBrush = brush);
         ReplaceColorBrush(ref _activeFill, fill, brush => _activeShape.FillBrush = brush);
@@ -82,11 +84,17 @@ internal sealed class StripPillVisuals : IDisposable
         _activeVisual.Size = new Vector2(w, h);
         ShapeTab(_activeGeo, w, h, m);
 
-        bool showUnderline = _style == TabStripStyle.Underlined;
+        bool showUnderline = _accentMark != AccentMark.None;
         _underlineVisual.IsVisible = showUnderline;
         float barH = Math.Max(2f, 2.5f * scale);
-        float barW = Math.Max(10f * scale, w - (12f * scale));
-        Vector3 barDest = new(rect.Left + ((w - barW) * 0.5f), rect.Bottom - barH, 0f);
+        // A short line is also narrow enough for a pinned tab. A line on top stays clear of the round corners.
+        float barW = _accentMark switch
+        {
+            AccentMark.ShortBottomLine => 20f * scale,
+            AccentMark.TopLine => Math.Max(10f * scale, w - (2f * Math.Max(6f * scale, m.TabRadius))),
+            _ => Math.Max(10f * scale, w - (12f * scale))
+        };
+        Vector3 barDest = new(rect.Left + ((w - barW) * 0.5f), _accentMark == AccentMark.TopLine ? rect.Top : rect.Bottom - barH, 0f);
         _underlineVisual.Size = new Vector2(barW, barH);
         _underlineGeo.Size = new Vector2(barW, barH);
         _underlineGeo.CornerRadius = new Vector2(barH * 0.5f, barH * 0.5f);

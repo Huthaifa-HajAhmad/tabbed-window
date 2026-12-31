@@ -8,7 +8,7 @@ Browser-style tabs for the windows of Windows 11. Put a few windows together, an
 
 ## What it does
 
-- **Group by dragging.** Hold `Ctrl` and drag one window onto the top edge of another. Or click **+** on a strip and choose a window.
+- **Group by dragging.** Hold `Ctrl` and drag one window onto the top edge of another. Or drag a window onto **+** on a strip, or click **+** and choose one.
 - **Work with tabs.** Reorder, rename, color, pin or close tabs, or drag a tab off the strip to take its window out of the group.
 - **Search.** `Win+Alt+Space` finds any tab or command.
 - **Make it yours.** Nine color themes, eight tab styles, light and dark mode, and a strip that can be solid or see-through.

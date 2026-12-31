@@ -9,13 +9,13 @@ internal static class TrayMenu
 {
     private const int MaxWarnings = 2;
 
-    public static TrayCommand? Show(TrayMenuSnapshot snapshot, StripVisualOptions options, nint appWindow, int x, int y)
+    public static TrayCommand? Show(TrayMenuSnapshot snapshot, StripVisualOptions options, nint appWindow, bool canReopenGroup, int x, int y)
     {
-        int id = ThemedMenu.Show(options, BuildEntries(snapshot, appWindow != 0), x, y, returnFocusTo: appWindow, openUpward: true);
+        int id = ThemedMenu.Show(options, BuildEntries(snapshot, appWindow != 0, canReopenGroup), x, y, returnFocusTo: appWindow, openUpward: true);
         return id == 0 ? null : (TrayCommand)id;
     }
 
-    public static List<MenuEntry> BuildEntries(TrayMenuSnapshot snapshot, bool hasAppWindow)
+    public static List<MenuEntry> BuildEntries(TrayMenuSnapshot snapshot, bool hasAppWindow, bool canReopenGroup)
     {
         bool hasGroups = snapshot.GroupCount > 0, isPaused = snapshot.IsPaused;
         string status = isPaused ? "Grouping is paused" : hasGroups ? $"{Plural.Of(snapshot.GroupCount, "group")} open" : "No groups yet";
@@ -29,6 +29,7 @@ internal static class TrayMenu
             Entry(TrayCommand.SaveWorkspace, "Save tabs as a workspace…", "\uE74E", hasGroups),
             Entry(TrayCommand.TogglePause, isPaused ? "Resume grouping" : "Pause grouping", isPaused ? "\uE768" : "\uE769"),
             Entry(TrayCommand.UngroupAll, "Ungroup all windows", "\uE711", hasGroups),
+            Entry(TrayCommand.ReopenGroup, "Reopen last group", "\uE7A7", !isPaused && canReopenGroup),
             MenuEntry.Separator,
             Entry(TrayCommand.OpenSettings, "Settings", "\uE713"),
             Entry(TrayCommand.OpenActivityLog, "Activity log", "\uE81C"),

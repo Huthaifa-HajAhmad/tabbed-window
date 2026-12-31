@@ -12,6 +12,17 @@ public enum GroupingModifier
     CtrlAlt = 3
 }
 
+public static class GroupingModifiers
+{
+    /// <summary>The first words of the sentence that explains how to group windows.</summary>
+    public static string DescribeDrag(this GroupingModifier modifier) => modifier switch
+    {
+        GroupingModifier.None => "Drag",
+        GroupingModifier.CtrlAlt => "Hold Ctrl+Alt and drag",
+        _ => $"Hold {modifier} and drag"
+    };
+}
+
 /// <summary>
 /// Configurable global shortcut strings stored in settings.json.
 /// Empty string disables a shortcut without affecting others.

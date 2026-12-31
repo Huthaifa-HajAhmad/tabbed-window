@@ -21,11 +21,12 @@ Tabbed Window adds a lightweight, native-feeling tab strip above Windows 11 desk
 
 ## Grouping Windows
 
-- **Drag to group:** Hold **Ctrl** (configurable; `Shift` is never used so PowerToys FancyZones stays conflict-free) and drag a window onto another window's top edge or existing tab strip. Release after the preview strip or insertion marker appears. Press **Esc** to cancel.
-- **Add button:** Click **+** at the end of the tabs and choose a window. It becomes the last tab. You can turn the button off in **Settings → Appearance**.
+- **Drag to group:** Hold **Ctrl** (configurable; `Shift` is never used so PowerToys FancyZones stays conflict-free) and drag a window onto another window's top edge or existing tab strip. A colored frame shows the shared window and the place of the new tab. Release to group, or press **Esc** to cancel.
+- **Add button:** Click **+** at the end of the tabs and choose a window, or drag a window onto **+** and wait until the frame appears (about a quarter of a second, no key needed). It becomes the last tab. You can turn the button off in **Settings → Appearance**.
 - **Keyboard grouping:** Focus an eligible window and press **Win+Alt+J** to open **Group with…**.
 - **Reorder & tear off:** Drag a tab horizontally to reorder within its section (pinned tabs stay on the left). Drag a tab vertically off the strip (`>= 24 DIP`) to detach it into its own window.
-- **Right-click a tab** to pin, rename, color, take out or close it. **Right-click an empty place on the strip** for the whole group: add a window, search its tabs, maximize, save it as a workspace, change the look or ungroup.
+- **Right-click a tab** to pin, rename, color, take out or close it, or to close all other tabs. Pinned tabs stay open. **Right-click an empty place on the strip** for the whole group: add a window, maximize or restore its size, save it as a workspace, change the look or ungroup.
+- **Undo an ungroup:** **Reopen last group** in the tray menu or the Command Palette brings back the last group you ended, with its order, names and pins. It remembers five groups until the app closes. Windows that you closed stay closed.
 - **Close tab:** Click the close button (`×`) or middle-click an unpinned tab. Pinned tabs block accidental close until unpinned.
 
 ### Default Process Exclusions
@@ -38,17 +39,18 @@ Elevated (administrator) windows and Windows shell infrastructure windows (deskt
 Open **Settings** from the system tray icon or the **Command Palette** (**Win+Alt+Space**). Settings runs as a separate on-demand WinUI 3 app using zero idle memory when closed.
 
 - **Inactive tabs** are minimized, so nothing shows through behind the active window. Click one of them on the taskbar to switch to that tab.
-- **Themes:** Classic, Windows color, Graphite, Ocean, Forest, Sunset, Rose, Lavender and Your color. Each works in light and dark mode, and **Light or dark** can follow Windows. High Contrast colors always win.
+- **Theme:** the color of the whole strip. **Same as app** (default) continues the title bar color of the window below. To know that color, the app reads one row of pixels from the title bar on your screen, about every two seconds. It stores and sends nothing.
+- **All themes:** Same as app, Windows color, Graphite, Ocean, Forest, Sunset, Rose, Lavender and Your color. Each works in light and dark mode, and **Light or dark** can follow Windows. High Contrast colors always win.
 - **Tab styles:**
   - **Connected** (default): the active tab joins the window below it.
-  - **Blended:** with the theme Classic, the strip takes the color of the window's title bar, so both look like one piece. Any other theme uses its own color instead. To know the title bar color, the app reads one row of pixels from the title bar on your screen, about every two seconds. It stores and sends nothing.
+  - **Blended:** the active tab has no shape of its own, so the strip and the window look like one piece.
   - **Floating:** separate tabs with no strip behind them.
   - **Filled:** the active tab is filled with the accent color.
   - **Outlined:** the active tab has an outline in the accent color.
   - **Pill**, **Underlined** and **Compact** (a lower strip).
 - **Strip background:** **Solid** (default), **Glass** or **Blurred wallpaper**. Floating has no background, so it does not use this setting.
 - **Transparency:** how much of the background shows through Glass or Blurred wallpaper. `0%` is solid. Raising it while the background is Solid switches to Glass. Windows must also allow it: **Windows Settings → Personalization → Colors → Transparency effects**.
-- **Accent color:** marks the active tab in Filled, Outlined and Underlined, and the chosen row in lists. With the theme Your color it also colors the strip.
+- **Accent color:** a mark on the active tab. As soon as you choose a color, every style shows it: Filled and Outlined on the whole tab, the others as a thin line. The chosen row in lists uses it too. Only the theme Your color uses it for the strip.
 - **Customization:** round corners, space between strip and window (`0–12`), widest tab, text size, app icons, the add button, and when the close button shows. Each tab can also have its own accent color and name (leave the name empty to reset it), or be pinned as an icon.
 - **Menus:** the tray menu and the right-click menus of the strip use the colors of your theme.
 - **Hover previews:** Enabled by default (`DwmRegisterThumbnail` after 350 ms hover on inactive tabs, with a crisp info-card fallback when preview pixels are unavailable).

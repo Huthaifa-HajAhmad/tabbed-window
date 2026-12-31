@@ -88,7 +88,7 @@ public sealed partial class AppearancePage : ControllerPage
 
     private static string DescribeStyle(TabStripStyle style) => style switch
     {
-        TabStripStyle.Blended => "With the theme Classic, the strip takes the color of the window's title bar. Any other theme uses its own color.",
+        TabStripStyle.Blended => "The active tab has no shape of its own. The strip and the window look like one surface.",
         TabStripStyle.Floating => "Separate tabs with no strip behind them.",
         TabStripStyle.Filled => "The active tab is filled with the accent color.",
         TabStripStyle.Outlined => "The active tab has an outline in the accent color.",

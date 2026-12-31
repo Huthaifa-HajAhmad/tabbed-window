@@ -15,13 +15,7 @@ public sealed partial class WelcomePage : ControllerPage
     protected override void ShowState()
     {
         AppSettings settings = Controller.CurrentSettings;
-        string hold = settings.GroupingModifier switch
-        {
-            GroupingModifier.None => "Drag",
-            GroupingModifier.CtrlAlt => "Hold Ctrl+Alt and drag",
-            GroupingModifier key => $"Hold {key} and drag"
-        };
-        DragRow.Description = $"{hold} one window by its title bar onto the top edge of another window, then let go.";
+        DragRow.Description = $"{settings.GroupingModifier.DescribeDrag()} one window by its title bar onto the top edge of another window, then let go.";
         PaletteRow.Description = $"Press {settings.Hotkeys.CommandPalette} to search your tabs and all commands.";
         StartupToggle.IsOn = Controller.StartWithWindows;
         Preview.Show(settings);

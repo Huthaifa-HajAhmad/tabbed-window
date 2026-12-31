@@ -64,8 +64,52 @@ public sealed class TabStyleColorTests
     [InlineData(TabStripStyle.Compact)]
     [InlineData(TabStripStyle.Floating)]
     [InlineData(TabStripStyle.Outlined)]
-    public void OtherStyles_KeepTheThemeColors(TabStripStyle style) =>
-        Assert.Equal(Classic(), Classic().ForStyle(style, new TabLook(), new RgbColor(1, 2, 3)));
+    public void OtherStyles_KeepTheColorsOfAChosenTheme(TabStripStyle style)
+    {
+        TabLook look = new(ColorTheme.Ocean);
+        StripPalette ocean = StripPalette.Create(look, null, isLight: true, null);
+
+        Assert.Equal(ocean, ocean.ForStyle(style, look, new RgbColor(1, 2, 3)));
+    }
+
+    [Theory]
+    [InlineData(0x20, 0x20, 0x20)]
+    [InlineData(0xF3, 0xF3, 0xF3)]
+    [InlineData(0x00, 0x00, 0x00)]
+    [InlineData(0x0B, 0x5C, 0x2E)]
+    public void Connected_JoinsItsActiveTabToTheTitleBar(byte r, byte g, byte b)
+    {
+        RgbColor titleBar = new(r, g, b);
+
+        StripPalette connected = Classic().ForStyle(TabStripStyle.Connected, new TabLook(), titleBar);
+
+        Assert.Equal(titleBar, connected.ActiveTab);
+        Assert.True(RgbColor.Contrast(connected.Strip, titleBar) >= 1.1, $"The active tab does not stand out: {connected}");
+    }
+
+    [Theory]
+    [InlineData(TabStripStyle.Pill)]
+    [InlineData(TabStripStyle.Underlined)]
+    [InlineData(TabStripStyle.Compact)]
+    [InlineData(TabStripStyle.Floating)]
+    [InlineData(TabStripStyle.Outlined)]
+    [InlineData(TabStripStyle.Filled)]
+    public void OtherStyles_ContinueTheTitleBar_WithoutAChosenTheme(TabStripStyle style) =>
+        Assert.Equal(new RgbColor(1, 2, 3), Classic().ForStyle(style, new TabLook(), new RgbColor(1, 2, 3)).Strip);
+
+    [Fact]
+    public void AChosenAccentColor_IsVisibleInEveryStyle()
+    {
+        foreach (TabStripStyle style in Enum.GetValues<TabStripStyle>())
+        {
+            bool isPartOfTheStyle = style is TabStripStyle.Filled or TabStripStyle.Outlined;
+            Assert.NotEqual(isPartOfTheStyle, style.GetAccentMark(hasChosenAccent: true) != AccentMark.None);
+        }
+    }
+
+    [Fact]
+    public void WithoutAChosenAccentColor_OnlyUnderlinedHasALine() =>
+        Assert.Equal([TabStripStyle.Underlined], Enum.GetValues<TabStripStyle>().Where(s => s.GetAccentMark(hasChosenAccent: false) != AccentMark.None));
 
     [Theory]
     [InlineData(TabStripStyle.Blended, true)]

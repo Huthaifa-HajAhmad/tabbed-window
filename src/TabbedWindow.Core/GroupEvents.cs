@@ -90,6 +90,9 @@ public sealed record AutoGroupWindowRequested(
 
 public sealed record UndoAutoGroupRequested(Guid GroupId, WindowIdentity Window) : WindowEvent;
 
+/// <summary>Brings back a group that the user ended. The windows are the ones that are still open, as they are now.</summary>
+public sealed record ReopenGroupRequested(TabGroup Ended, IReadOnlyList<TabMember> OpenWindows) : WindowEvent;
+
 public sealed record RecoverGroupRequested(
     Guid GroupId,
     IReadOnlyList<TabMember> Members,
