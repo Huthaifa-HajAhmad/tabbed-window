@@ -15,8 +15,6 @@ public sealed unsafe class WindowController
     private const long EchoWindowMs = 500;
     private const int EchoTolerancePixels = 2;
 
-    private readonly record struct FrameMargins(int Left, int Top, int Right, int Bottom);
-
     private readonly Dictionary<nint, (PixelRect Bounds, long ExpiresTickMs)> _pendingSelfMoves = [];
     private readonly Dictionary<(nint Hwnd, uint Dpi), FrameMargins> _cachedMargins = [];
 
@@ -189,11 +187,7 @@ public sealed unsafe class WindowController
         }
 
         uint dpi = WindowInspector.GetWindowDpi(hwnd);
-        _cachedMargins[(hwnd, dpi)] = new FrameMargins(
-            visible.Left - outer.Left,
-            visible.Top - outer.Top,
-            outer.Right - visible.Right,
-            outer.Bottom - visible.Bottom);
+        if (FrameMargins.Measure(outer, visible, dpi) is { } margins) { _cachedMargins[(hwnd, dpi)] = margins; }
     }
 
     public bool IsEchoedSelfMove(nint hwnd, PixelRect reportedVisibleBounds)
@@ -233,15 +227,6 @@ public sealed unsafe class WindowController
         }
 
         uint dpi = WindowInspector.GetWindowDpi(hwnd);
-        if (!_cachedMargins.TryGetValue((hwnd, dpi), out FrameMargins m))
-        {
-            return desiredVisible;
-        }
-
-        return new PixelRect(
-            desiredVisible.Left - m.Left,
-            desiredVisible.Top - m.Top,
-            desiredVisible.Right + m.Right,
-            desiredVisible.Bottom + m.Bottom);
+        return _cachedMargins.TryGetValue((hwnd, dpi), out FrameMargins margins) ? margins.AddTo(desiredVisible) : desiredVisible;
     }
 }

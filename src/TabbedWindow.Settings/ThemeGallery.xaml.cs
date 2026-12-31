@@ -10,7 +10,7 @@ public sealed partial class ThemeGallery : UserControl
 {
     private static readonly (ColorTheme Theme, string Name)[] s_themes =
     [
-        (ColorTheme.Classic, "Classic"), (ColorTheme.WindowsAccent, "Windows color"), (ColorTheme.Graphite, "Graphite"),
+        (ColorTheme.Classic, "Same as app"), (ColorTheme.WindowsAccent, "Windows color"), (ColorTheme.Graphite, "Graphite"),
         (ColorTheme.Ocean, "Ocean"), (ColorTheme.Forest, "Forest"), (ColorTheme.Sunset, "Sunset"),
         (ColorTheme.Rose, "Rose"), (ColorTheme.Lavender, "Lavender"), (ColorTheme.Custom, "Your color")
     ];
@@ -38,7 +38,9 @@ public sealed partial class ThemeGallery : UserControl
         for (int i = 0; i < s_themes.Length; i++)
         {
             // Most edits, such as a new corner size, do not change these colors.
-            StripPalette palette = SystemColors.CreatePalette(look with { Theme = s_themes[i].Theme }, settings.AccentColorHex);
+            TabLook tile = look with { Theme = s_themes[i].Theme };
+            StripPalette theme = SystemColors.CreatePalette(tile, settings.AccentColorHex);
+            StripPalette palette = theme.ForStyle(TabStripStyle.Connected, tile, SystemColors.GetExampleTitleBar(tile, theme));
             if (palette != _shown[i]) { ((GridViewItem)Tiles.Items[i]).Content = CreateTile(palette, s_themes[i].Name); }
             _shown[i] = palette;
             if (s_themes[i].Theme == look.Theme) { Tiles.SelectedIndex = i; }

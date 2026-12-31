@@ -5,13 +5,13 @@ namespace TabbedWindow.Strip;
 /// <summary>The right-click menu of one tab: pin, rename, color, take out of the group and close.</summary>
 internal static class StripTabContextMenu
 {
-    private const int IdTogglePin = 1, IdRename = 2, IdResetStyle = 3, IdUndoAutoGroup = 4, IdDetach = 5, IdClose = 6;
+    private const int IdTogglePin = 1, IdRename = 2, IdResetStyle = 3, IdUndoAutoGroup = 4, IdDetach = 5, IdClose = 6, IdCloseOthers = 7;
     private const int IdColorDefault = 100, IdColorBase = 101;
 
-    public static (TabContextAction Action, string? Argument)? Show(StripVisualOptions options, RgbColor? titleBarColor, int screenX, int screenY, TabStripItem item) =>
-        MapCommand(ThemedMenu.Show(options, BuildEntries(item), screenX, screenY, SearchablePickerNative.GetForegroundWindow(), titleBarColor: titleBarColor, matchesStrip: true));
+    public static (TabContextAction Action, string? Argument)? Show(StripVisualOptions options, RgbColor? titleBarColor, int screenX, int screenY, TabStripItem item, bool hasOthersToClose) =>
+        MapCommand(ThemedMenu.Show(options, BuildEntries(item, hasOthersToClose), screenX, screenY, SearchablePickerNative.GetForegroundWindow(), titleBarColor: titleBarColor, matchesStrip: true));
 
-    private static List<MenuEntry> BuildEntries(TabStripItem item)
+    private static List<MenuEntry> BuildEntries(TabStripItem item, bool hasOthersToClose)
     {
         List<MenuEntry> entries =
         [
@@ -29,6 +29,7 @@ internal static class StripTabContextMenu
         entries.Add(MenuEntry.Separator);
         entries.Add(new(IdDetach, "Take out of the group", "\uE8A7"));
         entries.Add(new(IdClose, item.IsPinned ? "Close tab (unpin first)" : "Close tab", "\uE8BB", IsEnabled: !item.IsPinned));
+        entries.Add(new(IdCloseOthers, "Close other tabs", IsEnabled: hasOthersToClose));
         return entries;
     }
 
@@ -53,6 +54,7 @@ internal static class StripTabContextMenu
         IdUndoAutoGroup => (TabContextAction.UndoAutoGroupAndDisableRule, null),
         IdDetach => (TabContextAction.Detach, null),
         IdClose => (TabContextAction.Close, null),
+        IdCloseOthers => (TabContextAction.CloseOthers, null),
         IdColorDefault => (TabContextAction.SetAccentColor, null),
         >= IdColorBase => (TabContextAction.SetAccentColor, TabColorValidator.Presets[id - IdColorBase].Hex),
         _ => null

@@ -12,6 +12,17 @@ public enum GroupingModifier
     CtrlAlt = 3
 }
 
+public static class GroupingModifiers
+{
+    /// <summary>The first words of the sentence that explains how to group windows.</summary>
+    public static string DescribeDrag(this GroupingModifier modifier) => modifier switch
+    {
+        GroupingModifier.None => "Drag",
+        GroupingModifier.CtrlAlt => "Hold Ctrl+Alt and drag",
+        _ => $"Hold {modifier} and drag"
+    };
+}
+
 /// <summary>
 /// Configurable global shortcut strings stored in settings.json.
 /// Empty string disables a shortcut without affecting others.
@@ -25,7 +36,8 @@ public sealed record HotkeyConfig(
     string ShowOverflow,
     string DetachTab,
     string UngroupGroup,
-    string CommandPalette = "Win+Alt+Space")
+    string CommandPalette = "Win+Alt+Space",
+    string ReopenGroup = "Win+Alt+Z")
 {
     public static HotkeyConfig Default { get; } = new(
         NextTab: "Win+Alt+PgDn",
@@ -211,7 +223,8 @@ public static class AppSettingsValidator
             ShowOverflow: NormalizeHotkey("showOverflow", raw.ShowOverflow, def.ShowOverflow, warnings),
             DetachTab: NormalizeHotkey("detachTab", raw.DetachTab, def.DetachTab, warnings),
             UngroupGroup: raw.UngroupGroup?.Trim() ?? string.Empty,
-            CommandPalette: NormalizeHotkey("commandPalette", raw.CommandPalette, def.CommandPalette, warnings));
+            CommandPalette: NormalizeHotkey("commandPalette", raw.CommandPalette, def.CommandPalette, warnings),
+            ReopenGroup: raw.ReopenGroup?.Trim() ?? def.ReopenGroup);
     }
 
     private static TabStripStyle ValidateTabStyle(TabStripStyle value, List<string> warnings)

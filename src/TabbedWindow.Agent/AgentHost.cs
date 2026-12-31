@@ -12,14 +12,14 @@ public sealed class AgentHost : IDisposable
 {
     private const long ReconcileIntervalMs = 5000;
 
-    private readonly DispatcherQueueHost _dispatcher;
+    internal DispatcherQueueHost Dispatcher { get; }
     private readonly WindowController _windows = new();
     private readonly RecoveryJournal _journal;
     private readonly PendingCoordinator _coordinator;
     private readonly WinEventMonitor _monitor;
     private readonly AppIconExtractor _icons = new();
     private readonly VirtualDesktopManager? _desktops;
-    private readonly DropPreviewWindow _dropPreview;
+    internal DropPreviewWindow DropPreview { get; }
     private readonly TabHoverPreviewWindow _hoverPreview = new();
     private readonly WindowLifecycleBridge _lifecycle;
     private readonly DragGroupingCoordinator _dragGrouping;
@@ -30,7 +30,6 @@ public sealed class AgentHost : IDisposable
     private readonly uint _ownPid = (uint)Environment.ProcessId;
     private readonly Dictionary<Guid, ITabStrip> _strips = [];
     private readonly Dictionary<nint, WindowIdentity> _identities = [];
-
     private AppState _state;
     private StripVisualOptions _visualOptions;
     private IReadOnlyList<string> _excludedProcesses;
@@ -38,7 +37,6 @@ public sealed class AgentHost : IDisposable
     private bool _isPaused, _disposed;
     private long _lastReconcileTickMs = Environment.TickCount64;
     private readonly bool _initialized;
-
     public AppState State => _state;
     public BackdropTier CurrentBackdropTier => _visualOptions.BackdropTier;
     public StripVisualOptions CurrentVisualOptions => _visualOptions;
@@ -65,7 +63,7 @@ public sealed class AgentHost : IDisposable
         bool autoGroupingEnabled = false,
         IReadOnlyList<AutoGroupingRule>? autoGroupingRules = null)
     {
-        _dispatcher = new DispatcherQueueHost(forceWarp);
+        Dispatcher = new DispatcherQueueHost(forceWarp);
         try
         {
             _visualOptions = visualOptions ?? StripVisualOptions.Default with { BackdropTier = backdropTier };
@@ -74,20 +72,21 @@ public sealed class AgentHost : IDisposable
             _journal = new RecoveryJournal(journalPath);
             _state = AppState.Create(mode, stripGapDips, StripGeometry.GetStripHeightDips(_visualOptions.TabStyle));
             _desktops = enableVirtualDesktop ? new VirtualDesktopManager() : null;
-            _dropPreview = new DropPreviewWindow(_dispatcher);
+            DropPreview = new DropPreviewWindow(Dispatcher);
             _coordinator = new PendingCoordinator(_windows, () => _state, Dispatch);
             _lifecycle = new WindowLifecycleBridge(_windows, _desktops, () => _state, () => _strips, Dispatch);
             _autoGrouping = new AutoGroupingCoordinator(_ownPid, () => _state, () => _excludedProcesses, () => _isPaused, _lifecycle.IsOnCurrentDesktop);
             _autoGrouping.UpdateConfig(autoGroupingEnabled, autoGroupingRules);
+            DropTargetFinder finder = new(_ownPid, DropPreview.Hwnd, () => _state, () => _strips, () => _excludedProcesses, _lifecycle.IsOnCurrentDesktop);
             _dragGrouping = new DragGroupingCoordinator(
-                _ownPid, _dropPreview, () => _state, () => _strips,
-                () => _excludedProcesses, () => _groupingModifier, () => _isPaused,
-                _lifecycle.IsOnCurrentDesktop, (anchor, incoming, insertIndex) => AttachPair(anchor, incoming, activateIncoming: true, insertIndex));
+                _ownPid, DropPreview, finder, DragInput.Windows, () => _excludedProcesses, () => _groupingModifier, () => _isPaused,
+                (anchor, incoming, insertIndex) => AttachPair(anchor, incoming, activateIncoming: true, insertIndex));
             _executor = new AgentCommandExecutor(
-                _dispatcher, _windows, _journal, _coordinator, _icons, _lifecycle,
+                Dispatcher, _windows, _journal, _coordinator, _icons, _lifecycle,
                 () => _visualOptions, _strips, () => _state, Dispatch,
                 (gid, action, anchor) => GroupActionRequested?.Invoke(gid, action, anchor),
                 (win, gid) => _dragGrouping.RecordTearOffCooldown(win, gid),
+                new TabDragCoordinator(finder, DropPreview, () => _isPaused, (tab, group, index) => Dispatch(new MoveTabToGroupRequested(tab, group, index))),
                 HandleTabContextAction);
             _demoLayout = new DemoLayoutCoordinator(() => _state, Dispatch, (narrow, wide, narrowBounds, wideBounds) =>
                 AgentHostHelpers.ApplyDemoBounds(_windows, _coordinator, _executor, _state, narrow, wide, narrowBounds, wideBounds, Dispatch));
@@ -108,6 +107,13 @@ public sealed class AgentHost : IDisposable
     public void DetachTab(Guid groupId, WindowIdentity window) { _autoGrouping.SuppressWindow(window); Dispatch(new DetachTabRequested(groupId, window)); }
     public void UngroupGroup(Guid groupId) { if (_state.FindGroupById(groupId) is { } g) { _autoGrouping.SuppressGroup(g); } Dispatch(new UngroupGroupRequested(groupId)); }
     public void UngroupAll() { foreach (TabGroup g in _state.Groups) { _autoGrouping.SuppressGroup(g); } Dispatch(new UngroupAllRequested()); }
+    public bool CanReopenGroup => GroupReopener.CreateRequest(_state, BuildMember) is not null;
+    public void ReopenLastGroup()
+    {
+        if (GroupReopener.CreateRequest(_state, BuildMember) is not { } request) { return; }
+        foreach (TabMember member in request.OpenWindows) { _identities[member.Identity.Hwnd] = member.Identity; }
+        Dispatch(request);
+    }
     public void ToggleGroupMaximize(Guid groupId, PixelRect workArea, uint dpi) => Dispatch(new ToggleGroupMaximizeRequested(groupId, workArea, dpi));
     public void SetInactiveMode(InactiveWindowMode mode) => Dispatch(new InactiveModeChanged(mode));
     public void SetPaused(bool paused) { _isPaused = paused; if (paused) { _dragGrouping.HidePreview(); _hoverPreview.Hide(); } StateChanged?.Invoke(); }
@@ -139,12 +145,13 @@ public sealed class AgentHost : IDisposable
         Dispatch(new StripHeightChanged(StripGeometry.GetStripHeightDips(settings.TabStyle)));
     }
 
-    public void AttachPair(nint anchorHwnd, nint incomingHwnd) => AttachPair(anchorHwnd, incomingHwnd, activateIncoming: false, insertIndex: null);
-    public void AttachPair(nint anchorHwnd, nint incomingHwnd, bool activateIncoming, int? insertIndex = null)
+    /// <summary>Returns false when the windows could not be grouped, for example because one shows a dialog.</summary>
+    public bool AttachPair(nint anchorHwnd, nint incomingHwnd, bool activateIncoming = false, int? insertIndex = null)
     {
-        if (BuildMember(anchorHwnd) is not { } anchor || BuildMember(incomingHwnd) is not { } incoming) { return; }
+        if (BuildMember(anchorHwnd) is not { } anchor || BuildMember(incomingHwnd) is not { } incoming) { return false; }
         _identities[anchorHwnd] = anchor.Identity; _identities[incomingHwnd] = incoming.Identity;
         Dispatch(new GroupWindowsRequested(anchor, incoming, activateIncoming, insertIndex));
+        return _state.FindGroupByWindow(incoming.Identity)?.FindMember(anchor.Identity) is not null;
     }
     public void RecoverFromJournal() => AgentHostHelpers.RecoverJournalGroups(_journal, _identities, IsGroupEligible, () => _state, Dispatch);
 
@@ -194,14 +201,14 @@ public sealed class AgentHost : IDisposable
         AgentHostHelpers.RestoreAllWindows(_windows, _state);
         foreach (ITabStrip strip in _strips.Values) { strip.Dispose(); }
         _strips.Clear();
-        _dropPreview?.Dispose();
+        DropPreview?.Dispose();
         _icons?.Dispose();
         _desktops?.Dispose();
         if (_initialized) { _journal?.Clear(); }
-        _dispatcher?.Dispose();
+        Dispatcher?.Dispose();
     }
 
-    private void HandleTabContextAction(Guid groupId, WindowIdentity id, TabContextAction action, string? arg) =>
+    internal void HandleTabContextAction(Guid groupId, WindowIdentity id, TabContextAction action, string? arg) =>
         AgentHostV1Bridge.DispatchContextAction(this, _executor, groupId, id, action, arg, (g, w) => RenameTabRequested?.Invoke(g, w));
 
     private void Dispatch(WindowEvent evt)
@@ -226,7 +233,7 @@ public sealed class AgentHost : IDisposable
     {
         if (kind == ObservedWinEventKind.ForegroundChanged) { _executor.RepairAllZOrders(); _lifecycle.SyncVirtualDesktops(); TryAutoGroupWindow(hwnd); StateChanged?.Invoke(); }
         else if (kind == ObservedWinEventKind.WindowShown) { TryAutoGroupWindow(hwnd); }
-        else if (kind == ObservedWinEventKind.MoveSizeStart && !_isPaused && IsGroupEligible(hwnd) && WindowInspector.TryGetIdentity(hwnd) is { } s) { _dragGrouping.BeginDrag(hwnd, s); }
+        else if (kind == ObservedWinEventKind.MoveSizeStart && WindowInspector.TryGetIdentity(hwnd) is { } s) { _dragGrouping.BeginDrag(hwnd, s); }
         else if (kind == ObservedWinEventKind.MoveSizeEnd && WindowInspector.TryGetIdentity(hwnd) is { } e) { _ = _dragGrouping.TryCompleteDrop(hwnd, e); }
         else if (kind == ObservedWinEventKind.Destroyed) { _dragGrouping.Cancel(hwnd); _autoGrouping.PruneWindow(hwnd); }
     }
@@ -272,7 +279,7 @@ public sealed class AgentHost : IDisposable
 
     private void ApplyVisualOptions()
     {
-        _dropPreview.ApplyVisualOptions(_visualOptions);
+        DropPreview.ApplyVisualOptions(_visualOptions);
         _hoverPreview.ApplyVisualOptions(_visualOptions);
         foreach (ITabStrip strip in _strips.Values) { strip.ApplyVisualOptions(_visualOptions); }
     }
@@ -290,10 +297,5 @@ public sealed class AgentHost : IDisposable
         _monitor.SetTrackedPids(pids);
     }
 
-    private TabMember? BuildMember(nint hwnd)
-    {
-        if (!IsGroupEligible(hwnd)) { return null; }
-        WindowIdentity? id = WindowInspector.TryGetIdentity(hwnd); PixelRect? bounds = WindowInspector.TryGetExtendedFrameBounds(hwnd);
-        return id is null || bounds is null ? null : new TabMember(id.Value, WindowInspector.GetWindowTitle(hwnd), bounds.Value, WindowInspector.GetWindowDpi(hwnd), WindowInspector.GetMonitorWorkArea(hwnd), WindowInspector.IsWindowMinimized(hwnd));
-    }
+    private TabMember? BuildMember(nint hwnd) => IsGroupEligible(hwnd) ? AgentHostHelpers.BuildMember(hwnd) : null;
 }

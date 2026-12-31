@@ -113,9 +113,11 @@ public sealed class Phase4PolishTests
     }
 
     [Theory]
-    [InlineData("0B5C2E", 0x0B, 0x5C, 0x2E)]
-    [InlineData("F4E3C1", 0xF4, 0xE3, 0xC1)]
-    public void BlendedStrip_TakesTheTitleBarColorOfItsActiveWindow(string titleBarHex, int r, int g, int b)
+    [InlineData("0B5C2E", 0x0B, 0x5C, 0x2E, TabStripStyle.Blended)]
+    [InlineData("F4E3C1", 0xF4, 0xE3, 0xC1, TabStripStyle.Blended)]
+    [InlineData("0B5C2E", 0x0B, 0x5C, 0x2E, TabStripStyle.Connected)]
+    [InlineData("0B5C2E", 0x0B, 0x5C, 0x2E, TabStripStyle.Pill)]
+    public void Strip_TakesTheTitleBarColorOfItsActiveWindow(string titleBarHex, int r, int g, int b, TabStripStyle style)
     {
         using LaunchedFixture first = TestProcessPaths.LaunchFixture("Polish Blend A", 220, 240, 700, 320, titleBarHex: titleBarHex);
         using LaunchedFixture second = TestProcessPaths.LaunchFixture("Polish Blend B", 220, 240, 700, 320, titleBarHex: titleBarHex);
@@ -123,14 +125,15 @@ public sealed class Phase4PolishTests
         {
             using ComApartmentScope com = new();
             using AgentHost host = new(InactiveWindowMode.AlwaysMinimized, BackdropTier.SolidThemed, Path.Combine(first.TempDir, "journal.json"),
-                visualOptions: StripVisualOptions.Default with { TabStyle = TabStripStyle.Blended });
+                visualOptions: StripVisualOptions.Default with { TabStyle = style });
             host.AttachPair(first.Hwnd, second.Hwnd);
             Pump(host, 1200);
             NativeStripWindow strip = Assert.IsType<NativeStripWindow>(host.Strips.Values.Single());
             WindowIdentity active = host.State.Groups.Single().ActiveWindow;
             RgbColor? title = TitleBarColorReader.TryRead(active.Hwnd, WindowInspector.TryGetExtendedFrameBounds(active.Hwnd)!.Value, 96);
-            Assert.Equal(title, strip.TitleBarColor);
+            Assert.True(title == strip.TitleBarColor, $"The strip has {strip.TitleBarColor}, the title bar {title}. Window in front there: {DescribeAppAt(560, 256)}.");
             Assert.Equal(new RgbColor((byte)r, (byte)g, (byte)b), title);
+            if (style != TabStripStyle.Blended) { return; } // The other styles are meant to stand out from the title bar.
             Assert.True(GetWindowRect(strip.Hwnd, out NativeRect area));
             AssertNoVisibleSeam((r, g, b), area.Left + 1, area.Bottom);
             AssertNoVisibleSeam((r, g, b), area.Right - 8, area.Bottom);
@@ -147,10 +150,16 @@ public sealed class Phase4PolishTests
             {
                 (int R, int G, int B) actual = ReadPixel(x, y);
                 int difference = Math.Max(Math.Abs(expected.R - actual.R), Math.Max(Math.Abs(expected.G - actual.G), Math.Abs(expected.B - actual.B)));
-                Assert.True(difference <= 3, $"Expected {expected} at ({x - left}, {y - stripBottom}) from the corner, but found {actual}.");
+                Assert.True(difference <= 3, $"Expected {expected} at ({x - left}, {y - stripBottom}) from the corner, but found {actual}. Window in front there: {DescribeAppAt(x, y)}.");
             }
         }
     }
+
+    private static string DescribeAppAt(int x, int y) =>
+        WindowEligibilityInspector.TryGetProcessName(GetAncestor(WindowFromPoint(((long)y << 32) | (uint)x), 2)) ?? "unknown";
+
+    [DllImport("user32.dll", ExactSpelling = true)] private static extern nint WindowFromPoint(long point);
+    [DllImport("user32.dll", ExactSpelling = true)] private static extern nint GetAncestor(nint hwnd, uint kind);
 
     private static void AssertSimilar((int R, int G, int B) expected, (int R, int G, int B) actual)
     {

@@ -54,7 +54,7 @@ Name: "{autoprograms}\Tabbed Window\Uninstall Tabbed Window"; Filename: "{uninst
 Name: "{autodesktop}\Tabbed Window"; Filename: "{app}\TabbedWindow.Agent.exe"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "TabbedWindow"; ValueData: """{app}\TabbedWindow.Agent.exe"""; Tasks: startwithwindows; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "TabbedWindow"; ValueData: """{app}\TabbedWindow.Agent.exe"" --startup"; Tasks: startwithwindows; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\TabbedWindow.Agent.exe"; Description: "Launch Tabbed Window now"; Flags: nowait postinstall skipifsilent

@@ -111,6 +111,7 @@ internal static class Program
         DemoStageWindow? stage = OpenFirstGroups(options, host, demoChildren, settings);
         WriteReadyFile(options.ReadyFilePath, host);
         if (isFirstRun) { runtime.ShowWelcome(); }
+        else if (options.IsEverydayLaunch && !options.StartedByWindows) { runtime.ShowStartMessage(); }
         Console.WriteLine($"TabbedWindow.Agent running (mode={settings.InactiveMode}, backdrop={settings.BackdropTier}, gap={settings.StripGapDips}DIP, groups={host.State.Groups.Count}).");
 
         try { RunMessageLoop(host, runtime, options.ExitAfterMs, () => stopRequested, () => stopRequested = true); }

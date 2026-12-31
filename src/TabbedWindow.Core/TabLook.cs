@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace TabbedWindow.Core;
 
 /// <summary>
@@ -51,9 +53,10 @@ public sealed record TabLook(
     public const int MaxTextSizeDips = 15;
 
     /// <summary>
-    /// In the Blended style, Classic takes the color of the app's title bar. Every other theme is a color
-    /// that the user chose, so it wins over the title bar.
+    /// Classic takes the color of the app's title bar. Settings calls it "Same as app". Every other theme is a
+    /// color that the user chose, so it wins over the title bar.
     /// </summary>
+    [JsonIgnore]
     public bool FollowsTitleBar => Theme == ColorTheme.Classic;
 
     public bool IsLight(bool windowsIsLight) => Mode switch

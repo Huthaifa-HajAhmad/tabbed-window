@@ -18,8 +18,33 @@ public enum TabStripStyle
     Outlined = 7
 }
 
+/// <summary>How a strip shows the accent color on the active tab, apart from filling or outlining it.</summary>
+public enum AccentMark
+{
+    None = 0,
+    /// <summary>A line along the whole bottom of the tab.</summary>
+    BottomLine = 1,
+    /// <summary>A line along the top, because the bottom of the tab joins the window.</summary>
+    TopLine = 2,
+    /// <summary>A short line in the middle of the bottom, like the taskbar uses.</summary>
+    ShortBottomLine = 3
+}
+
 public static class TabStripStyles
 {
+    /// <summary>
+    /// Underlined always has its line, and Filled and Outlined use the accent color already. The other styles
+    /// get a line only after the user chose an accent color. Without it, that choice would change nothing.
+    /// </summary>
+    public static AccentMark GetAccentMark(this TabStripStyle style, bool hasChosenAccent) => style switch
+    {
+        TabStripStyle.Underlined => AccentMark.BottomLine,
+        TabStripStyle.Filled or TabStripStyle.Outlined => AccentMark.None,
+        _ when !hasChosenAccent => AccentMark.None,
+        TabStripStyle.Connected => AccentMark.TopLine,
+        _ => AccentMark.ShortBottomLine
+    };
+
     private const int LowestAlpha = 26; // About 10%. The strip keeps a little of its color, so the user can still see where it is.
 
     /// <summary>Glass and blurred wallpaper are only possible behind a strip that paints its own background.</summary>

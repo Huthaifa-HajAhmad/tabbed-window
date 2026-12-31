@@ -87,6 +87,21 @@ public static class StripGeometry
         return new StripPlacementResult(strip, window);
     }
 
+    /// <summary>True for a maximized window, and for one that has the same size.</summary>
+    public static bool FillsWorkArea(PixelRect window, PixelRect workArea)
+    {
+        const int tolerancePx = 8;
+        return window.Left <= workArea.Left + tolerancePx && window.Top <= workArea.Top + tolerancePx
+            && window.Right >= workArea.Right - tolerancePx && window.Bottom >= workArea.Bottom - tolerancePx;
+    }
+
+    /// <summary>A place in the middle of the screen, for a maximized group whose earlier size is not known.</summary>
+    public static PixelRect GetDefaultRestoreRect(PixelRect workArea)
+    {
+        int marginX = workArea.Width / 6, marginY = workArea.Height / 6;
+        return new PixelRect(workArea.Left + marginX, workArea.Top + marginY, workArea.Right - marginX, workArea.Bottom - marginY);
+    }
+
     public static bool IsDropInTopZone(PixelRect targetRect, int x, int y, uint dpi, int stripGapDips = 0, int stripHeightDips = StripHeightDips)
     {
         int stripHeight = StripHeightPixels(dpi, stripHeightDips);

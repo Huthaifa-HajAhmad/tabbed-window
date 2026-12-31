@@ -9,6 +9,15 @@ namespace TabbedWindow.Agent;
 /// </summary>
 internal static class AgentHostHelpers
 {
+    public static TabMember? BuildMember(nint hwnd)
+    {
+        WindowIdentity? id = WindowInspector.TryGetIdentity(hwnd);
+        PixelRect? bounds = WindowInspector.TryGetExtendedFrameBounds(hwnd);
+        return id is null || bounds is null ? null : new TabMember(
+            id.Value, WindowInspector.GetWindowTitle(hwnd), bounds.Value, WindowInspector.GetWindowDpi(hwnd),
+            WindowInspector.GetMonitorWorkArea(hwnd), WindowInspector.IsWindowMinimized(hwnd));
+    }
+
     public static void ApplyDemoBounds(
         WindowController windows,
         PendingCoordinator coordinator,

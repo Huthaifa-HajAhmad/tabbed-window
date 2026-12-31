@@ -24,9 +24,10 @@ public static unsafe class WindowDropScanner
         IReadOnlyList<string> excludedProcesses,
         int stripGapDips,
         Func<nint, bool>? isOnCurrentDesktop = null,
-        int stripHeightDips = StripGeometry.StripHeightDips)
+        int stripHeightDips = StripGeometry.StripHeightDips,
+        IReadOnlySet<nint>? ownGroupHwnds = null)
     {
-        DropScanState scan = new(x, y, draggedHwnd, previewHwnd, stripHwndToGroup, ownPid, excludedProcesses, stripGapDips, isOnCurrentDesktop, stripHeightDips);
+        DropScanState scan = new(x, y, draggedHwnd, previewHwnd, stripHwndToGroup, ownPid, excludedProcesses, stripGapDips, isOnCurrentDesktop, stripHeightDips, ownGroupHwnds);
         GCHandle handle = GCHandle.Alloc(scan);
         try { _ = PInvoke.EnumWindows(&EnumDropCallback, GCHandle.ToIntPtr(handle)); }
         finally { handle.Free(); }
@@ -72,13 +73,15 @@ public static unsafe class WindowDropScanner
     private sealed class DropScanState(
         int x, int y, nint dragged, nint preview,
         IReadOnlyDictionary<nint, Guid> strips, uint ownPid,
-        IReadOnlyList<string> excluded, int gapDips, Func<nint, bool>? onDesktop, int heightDips)
+        IReadOnlyList<string> excluded, int gapDips, Func<nint, bool>? onDesktop, int heightDips, IReadOnlySet<nint>? ownGroup)
     {
         public DropTargetCandidate? Result { get; private set; }
 
         public BOOL Visit(nint hwnd)
         {
             if (hwnd == dragged || hwnd == preview || !WindowInspector.IsWindowVisible(hwnd) || WindowInspector.IsWindowMinimized(hwnd)) { return true; }
+            // The windows of its own group move together with the dragged window, so they never hide a target.
+            if (ownGroup?.Contains(hwnd) == true) { return true; }
             if (TryHitStrip(hwnd, out bool stopScan)) { return !stopScan; }
             if (WindowEligibilityInspector.IsCloaked(hwnd) || (onDesktop is not null && !onDesktop(hwnd))) { return true; }
             if (ShouldSkipAsNonObstruction(hwnd, ownPid)) { return true; }

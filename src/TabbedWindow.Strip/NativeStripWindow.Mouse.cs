@@ -46,6 +46,7 @@ public sealed unsafe partial class NativeStripWindow
             bool pinned = _viewModel.Items[_drag.PressedTabIndex].IsPinned;
             int pinCount = _viewModel.Items.TakeWhile(m => m.IsPinned).Count();
             if (_drag.UpdateTabDrag(x, y, _renderer.CurrentOverflow, _viewModel.Items.Count, _renderer.Metrics, pinned, pinCount)) { _renderer.SetReorderInsertIndex(_drag.ReorderInsertIndex); }
+            ReportTabDragOutside(x, y);
             return;
         }
         _renderer.SetHover(_renderer.HitTest(x, y));
@@ -75,7 +76,9 @@ public sealed unsafe partial class NativeStripWindow
     private void HandleDoubleClick(LPARAM lParam)
     {
         (int x, int y) = UnpackPoint(lParam);
-        if (!TryPressButton(_renderer.HitTest(x, y))) { MaximizeToggleRequested?.Invoke(); }
+        StripHitResult hit = _renderer.HitTest(x, y);
+        if (hit.IsCloseButton) { HandleLeftDown(lParam); }
+        else if (!TryPressButton(hit)) { MaximizeToggleRequested?.Invoke(); }
     }
 
     private void RequestGroupAction(GroupAction action, PixelRect? anchor = null)
@@ -93,8 +96,22 @@ public sealed unsafe partial class NativeStripWindow
         if (_drag.PressedTabIndex >= 0) { FinishTabDrag(x, y); }
     }
 
+    // Pinned tabs never leave their strip.
+    private bool IsTabDraggedOutside(int x, int y) =>
+        (_drag.IsTearingOff || _drag.IsReordering) && !_viewModel.Items[_drag.PressedTabIndex].IsPinned
+        && !new PixelRect(0, 0, _widthPx, _heightPx).Contains(x, y);
+
+    private void ReportTabDragOutside(int x, int y)
+    {
+        if (!IsTabDraggedOutside(x, y)) { TabDragOutsideEnded?.Invoke(); return; }
+        System.Drawing.Point pt = new(x, y);
+        PInvoke.ClientToScreen((HWND)_hwnd, &pt);
+        TabDraggedOutside?.Invoke(_viewModel.Items[_drag.PressedTabIndex].Identity, pt.X, pt.Y);
+    }
+
     private void FinishTabDrag(int clientX, int clientY)
     {
+        bool isOutside = IsTabDraggedOutside(clientX, clientY);
         int index = _drag.PressedTabIndex;
         bool tearOff = _drag.IsTearingOff;
         bool reorder = _drag.IsReordering;
@@ -105,10 +122,11 @@ public sealed unsafe partial class NativeStripWindow
         if (index < 0 || index >= _viewModel.Items.Count) { return; }
 
         WindowIdentity id = _viewModel.Items[index].Identity;
+        System.Drawing.Point pt = new(clientX, clientY);
+        PInvoke.ClientToScreen((HWND)_hwnd, &pt);
+        if (isOutside && TabDropHandler?.Invoke(id, pt.X, pt.Y) == true) { return; }
         if (tearOff)
         {
-            System.Drawing.Point pt = new(clientX, clientY);
-            PInvoke.ClientToScreen((HWND)_hwnd, &pt);
             if (TabTearOffRequested is not null) { TabTearOffRequested.Invoke(id, pt.X, pt.Y); }
             else { TabDetachRequested?.Invoke(id); }
         }
@@ -147,7 +165,7 @@ public sealed unsafe partial class NativeStripWindow
         System.Drawing.Point pt = new(x, y); PInvoke.ClientToScreen((HWND)_hwnd, &pt); _renderer.CancelHoverPreview();
         if (hit.TabIndex < 0 || hit.TabIndex >= _viewModel.Items.Count) { ShowGroupMenu(pt.X, pt.Y); return; }
         TabStripItem item = _viewModel.Items[hit.TabIndex];
-        if (StripTabContextMenu.Show(_visualOptions, TitleBarColor, pt.X, pt.Y, item) is { } chosen && !_disposed) { TabContextActionRequested?.Invoke(item.Identity, chosen.Action, chosen.Argument); }
+        if (StripTabContextMenu.Show(_visualOptions, TitleBarColor, pt.X, pt.Y, item, _viewModel.Items.Any(other => other != item && !other.IsPinned)) is { } chosen && !_disposed) { TabContextActionRequested?.Invoke(item.Identity, chosen.Action, chosen.Argument); }
     }
 
     // A menu stays open for as long as the user likes. The group, and with it this strip, can end meanwhile.
@@ -180,6 +198,7 @@ public sealed unsafe partial class NativeStripWindow
         bool started = _drag.DragEventStarted;
         _drag.Reset();
         _renderer.SetReorderInsertIndex(null);
+        TabDragOutsideEnded?.Invoke();
         if (started) { StripDragEnded?.Invoke(); }
     }
 }

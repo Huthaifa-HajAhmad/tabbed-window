@@ -53,7 +53,7 @@ internal sealed class AgentRuntimeController : IDisposable
         _host.StateChanged += SyncTrayAndHotkeys;
 
         _tray = new SystemTrayHost(enableTray, BuildSnapshot, OnTrayCommand, id => _hotkeys?.HandleWmHotkey(id) ?? false, () => _ipcHandler?.DrainOnUiThread(),
-            (snapshot, x, y) => TrayMenu.Show(snapshot, _host.CurrentVisualOptions, _lastApp.Hwnd, x, y));
+            (snapshot, x, y) => TrayMenu.Show(snapshot, _host.CurrentVisualOptions, _lastApp.Hwnd, _host.CanReopenGroup, x, y));
         _hotkeys = new GlobalHotkeyManager(_tray.Hwnd, OnHotkeyTriggered);
         _ipcHandler = new AgentIpcHandler(
             _tray.PostIpcWake, _host, _settingsStore, _workspaces,
@@ -107,13 +107,19 @@ internal sealed class AgentRuntimeController : IDisposable
         _ = AgentHostV1Bridge.TryLaunchSettings(PipeName, _settingsStore.FilePath, WorkspacesPath, "welcome");
     }
 
+    /// <summary>The app has no window of its own, so this is the only sign that it started.</summary>
+    public void ShowStartMessage() => _tray.ShowMessage(
+        "Tabbed Window is running",
+        $"{_settings.GroupingModifier.DescribeDrag()} a window onto the top edge of another one to group them. More options are in the icon next to the clock.");
+
     private void ApplyLiveSettings(AppSettings settings)
     {
+        SettingsAreas changed = SettingsChanges.Find(_settings, settings);
         _settings = settings;
         _host.ApplySettings(settings);
         ApplyPopupLook();
         if (_hotkeysEnabled) { _hotkeys?.ApplyConfig(_settings.Hotkeys); }
-        _activity.AddSettingsChanged(_hotkeys?.Conflicts.Count ?? 0);
+        _activity.AddSettingsChanged(changed, _hotkeys?.Conflicts.Count ?? 0);
         SyncTrayAndHotkeys();
     }
 
@@ -143,6 +149,7 @@ internal sealed class AgentRuntimeController : IDisposable
                 break;
             case TrayCommand.TogglePause: _host.SetPaused(!_host.IsPaused); SyncTrayAndHotkeys(); break;
             case TrayCommand.UngroupAll: _host.UngroupAll(); break;
+            case TrayCommand.ReopenGroup: _host.ReopenLastGroup(); break;
             case TrayCommand.OpenSettings: OpenSettingsApp(); break;
             case TrayCommand.OpenActivityLog: OpenSettingsApp("log"); break;
             case TrayCommand.OpenSettingsJson: OpenSettingsFile(); break;
@@ -172,6 +179,7 @@ internal sealed class AgentRuntimeController : IDisposable
         {
             case HotkeyAction.CommandPalette: ShowCommandPalette(); break;
             case HotkeyAction.GroupWith: ShowGroupWithForForeground(); break;
+            case HotkeyAction.ReopenGroup: _host.ReopenLastGroup(); break;
             case HotkeyAction.NextTab when activeGroup is not null: CycleTab(activeGroup, +1); break;
             case HotkeyAction.PreviousTab when activeGroup is not null: CycleTab(activeGroup, -1); break;
             case HotkeyAction.MoveTabLeft when activeGroup is not null: ShiftActiveTab(activeGroup, -1); break;

@@ -15,7 +15,7 @@ public static class ActivityChanges
         foreach (TabGroup group in after.Groups)
         {
             if (before.FindGroupById(group.Id) is { } earlier) { CompareTabs(earlier, group, evt, changes); }
-            else { changes.Add(new(evt is RecoverGroupRequested ? ActivityKind.GroupRestored : ActivityKind.GroupCreated, null, group.Members.Count)); }
+            else { changes.Add(new(evt is RecoverGroupRequested or ReopenGroupRequested ? ActivityKind.GroupRestored : ActivityKind.GroupCreated, null, group.Members.Count)); }
         }
 
         foreach (TabGroup group in before.Groups.Where(g => after.FindGroupById(g.Id) is null))

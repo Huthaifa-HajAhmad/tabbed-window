@@ -110,7 +110,8 @@ internal sealed class PendingCoordinator(
 
             if (!WindowInspector.IsWindowMinimized(hwnd))
             {
-                if (WindowInspector.TryGetIdentity(op.Active.Hwnd) == op.Active)
+                if (op.Target == op.Active) { windows.MoveWindowAsync(op.Target.Hwnd, op.Bounds); }
+                else if (WindowInspector.TryGetIdentity(op.Active.Hwnd) == op.Active)
                 {
                     windows.StackBehindAsync(op.Target.Hwnd, op.Active.Hwnd, op.Bounds);
                 }

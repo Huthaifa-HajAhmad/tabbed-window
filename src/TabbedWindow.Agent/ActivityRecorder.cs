@@ -14,6 +14,7 @@ internal sealed class ActivityRecorder : IDisposable
     private bool _wasPaused;
     private int _shortcutsInUse;
     private long _lastSettingsTickMs = -QuietSettingsMs;
+    private SettingsAreas _lastSettings;
 
     public ActivityRecorder(AgentHost host)
     {
@@ -29,11 +30,16 @@ internal sealed class ActivityRecorder : IDisposable
     public void Add(ActivityKind kind) => _log.Add(kind);
 
     /// <summary>Dragging a slider in Settings sends many changes. They get one line together.</summary>
-    public void AddSettingsChanged(int shortcutsInUse)
+    public void AddSettingsChanged(SettingsAreas changed, int shortcutsInUse)
     {
         long now = Environment.TickCount64;
-        if (now - _lastSettingsTickMs >= QuietSettingsMs) { _log.Add(ActivityKind.SettingsChanged); }
-        _lastSettingsTickMs = now;
+        bool isSameEdit = changed == _lastSettings && now - _lastSettingsTickMs < QuietSettingsMs;
+        if (changed != SettingsAreas.None)
+        {
+            if (!isSameEdit) { _log.Add(ActivityKind.SettingsChanged, settings: changed); }
+            (_lastSettings, _lastSettingsTickMs) = (changed, now);
+        }
+
         AddShortcutsInUse(shortcutsInUse);
     }
 

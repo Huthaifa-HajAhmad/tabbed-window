@@ -18,6 +18,7 @@
     <ScrollViewer Grid.Row="1">
       <local:PageColumn>
         <TextBlock Text="Theme" Style="{StaticResource SectionTextStyle}" Margin="1,0,0,4" />
+        <TextBlock Text="The color of the whole strip. “Same as app” continues the title bar color of the window below." Style="{StaticResource HintTextStyle}" Margin="1,0,0,8" />
         <local:ThemeGallery x:Name="Themes" />
         <local:SettingRow Header="Light or dark" Description="Also changes this window.">
           <ComboBox x:Name="ModeCombo" Width="256" SelectionChanged="OnModeChanged">
@@ -30,7 +31,7 @@
           <StackPanel Spacing="10">
             <StackPanel Spacing="2">
               <TextBlock Text="Accent color" />
-              <TextBlock Text="Marks the active tab in the styles Filled, Outlined and Underlined, and the chosen row in lists. With the theme “Your color” it also colors the strip." Style="{StaticResource HintTextStyle}" />
+              <TextBlock Text="A small mark on the active tab, in the color you choose. Filled and Outlined use it for the whole tab. Only the theme “Your color” uses it for the strip too." Style="{StaticResource HintTextStyle}" />
             </StackPanel>
             <local:AccentPicker x:Name="Accents" />
           </StackPanel>
@@ -76,7 +77,7 @@
         <local:SettingRow Header="App icons">
           <ToggleSwitch x:Name="IconsToggle" Toggled="OnIconsToggled" MinWidth="0" />
         </local:SettingRow>
-        <local:SettingRow Header="Add button" Description="A plus sign after the last tab. It adds another open window to the group.">
+        <local:SettingRow Header="Add button" Description="A plus sign after the last tab. Click it to add an open window, or drag a window onto it.">
           <ToggleSwitch x:Name="AddButtonToggle" Toggled="OnAddButtonToggled" MinWidth="0" />
         </local:SettingRow>
         <local:SettingRow Header="Close button">

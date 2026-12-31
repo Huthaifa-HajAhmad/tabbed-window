@@ -61,7 +61,7 @@ public sealed class Phase3ReleaseAndA11yTests
             Assert.False(reg.IsEnabled());
             reg.SetEnabled(true, TestProcessPaths.AgentExe);
             Assert.True(reg.IsEnabled());
-            Assert.Equal($"\"{Path.GetFullPath(TestProcessPaths.AgentExe)}\"", reg.GetCommandLine());
+            Assert.Equal($"\"{Path.GetFullPath(TestProcessPaths.AgentExe)}\" --startup", reg.GetCommandLine());
             reg.SetEnabled(false);
             Assert.False(reg.IsEnabled());
         }

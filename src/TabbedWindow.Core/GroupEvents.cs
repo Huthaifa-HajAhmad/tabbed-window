@@ -11,6 +11,10 @@ public sealed record GroupWindowsRequested(
     bool ActivateIncoming = false,
     int? InsertIndex = null) : WindowEvent;
 
+/// <summary>The user dragged a tab from its strip to the strip of another group.</summary>
+/// <param name="InsertIndex">Position of the tab. Null means after the last tab.</param>
+public sealed record MoveTabToGroupRequested(WindowIdentity Window, Guid TargetGroupId, int? InsertIndex) : WindowEvent;
+
 public sealed record SwitchTabRequested(Guid GroupId, WindowIdentity Target) : WindowEvent;
 
 public sealed record WindowActivated(WindowIdentity Window) : WindowEvent;
@@ -89,6 +93,9 @@ public sealed record AutoGroupWindowRequested(
     string RuleName) : WindowEvent;
 
 public sealed record UndoAutoGroupRequested(Guid GroupId, WindowIdentity Window) : WindowEvent;
+
+/// <summary>Brings back a group that the user ended. The windows are the ones that are still open, as they are now.</summary>
+public sealed record ReopenGroupRequested(TabGroup Ended, IReadOnlyList<TabMember> OpenWindows) : WindowEvent;
 
 public sealed record RecoverGroupRequested(
     Guid GroupId,

@@ -14,7 +14,6 @@ internal static class StripGroupMenu
     private static List<MenuEntry> BuildEntries(TabStripViewModel group) =>
     [
         Entry(GroupAction.AddWindow, "Add a window…", "\uE710"),
-        Entry(GroupAction.ShowAllTabs, "Search these tabs…", "\uE721"),
         MenuEntry.Separator,
         group.IsGroupMaximized ? Entry(GroupAction.ToggleMaximize, "Restore size", "\uE923") : Entry(GroupAction.ToggleMaximize, "Maximize", "\uE922"),
         Entry(GroupAction.SaveWorkspace, "Save as a workspace…", "\uE74E"),

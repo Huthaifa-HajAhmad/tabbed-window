@@ -41,6 +41,9 @@ public sealed unsafe partial class NativeStripWindow : ITabStrip
     public event Action<WindowIdentity>? TabCloseRequested;
     public event Action<WindowIdentity>? TabDetachRequested;
     public event Action<WindowIdentity, int, int>? TabTearOffRequested;
+    public event Action<WindowIdentity, int, int>? TabDraggedOutside;
+    public event Action? TabDragOutsideEnded;
+    public Func<WindowIdentity, int, int, bool>? TabDropHandler { get; set; }
     public event Action<WindowIdentity, int>? TabReorderRequested;
     public event Action<WindowIdentity, TabContextAction, string?>? TabContextActionRequested;
     public event Action<GroupAction, PixelRect>? GroupActionRequested;
@@ -132,15 +135,15 @@ public sealed unsafe partial class NativeStripWindow : ITabStrip
     {
         if (_renderer.TitleBarColor == color) { return; }
         _renderer.TitleBarColor = color;
-        if (_visualOptions.TabStyle == TabStripStyle.Blended) { ApplyVisualOptions(_visualOptions); }
+        if (_visualOptions.Look.FollowsTitleBar) { ApplyVisualOptions(_visualOptions); }
     }
 
-    public void SetDropInsertIndex(int? index) => _renderer.SetDropInsertIndex(index);
     public void ShowNotice(string message, int durationMs = 2000) { _renderer.ShowNotice(message, durationMs); _automation.RaiseNotice(message); }
     public void ClearExpiredNotice() => _renderer.ClearExpiredNotice();
     public void SetIconBitmap(string iconKey, IconBitmapData? bitmap) => _renderer.SetIconBitmap(iconKey, bitmap);
     public PixelRect GetOverflowButtonScreenRect() => StripWindowInterop.ToScreenRect(_hwnd, _renderer.GetOverflowButtonRectPixels());
     public PixelRect GetAddButtonScreenRect() => StripWindowInterop.ToScreenRect(_hwnd, _renderer.GetAddButtonRectPixels());
+    public PixelRect GetDropSlotScreenRect(int insertIndex) => StripWindowInterop.ToScreenRect(_hwnd, _renderer.GetDropSlotRectPixels(insertIndex));
     public (WindowIdentity Identity, PixelRect TabScreenRect)? GetHoveredInactiveTabForPreview(long minDwellMs) => _renderer.GetHoveredInactiveTabForPreview(_hwnd, minDwellMs);
     public void CancelHoverPreview() => _renderer.CancelHoverPreview();
     public int ComputeDropInsertIndex(int clientX) => _renderer.ComputeDropInsertIndex(clientX);

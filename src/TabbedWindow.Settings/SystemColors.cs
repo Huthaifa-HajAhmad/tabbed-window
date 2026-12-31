@@ -13,12 +13,19 @@ internal static class SystemColors
 
     public static StripPalette CreatePalette(TabLook look, string? accentHex)
     {
-        UISettings windows = new();
-        Color accent = windows.GetColorValue(UIColorType.Accent);
+        Color accent = new UISettings().GetColorValue(UIColorType.Accent);
+        return StripPalette.Create(look, accentHex, IsLight(look), new RgbColor(accent.R, accent.G, accent.B));
+    }
+
+    /// <summary>Title bar color of the example window. The real strip reads the color from the app below it.</summary>
+    public static RgbColor GetExampleTitleBar(TabLook look, StripPalette palette) =>
+        look.FollowsTitleBar ? StripPalette.GetDefaultTitleBar(IsLight(look)) : palette.ActiveTab;
+
+    private static bool IsLight(TabLook look)
+    {
         // Windows uses a white background in light mode and a black one in dark mode.
         // Application.RequestedTheme is not used, because it keeps the value from the start of the program.
-        bool windowsIsLight = windows.GetColorValue(UIColorType.Background).R > 127;
-        return StripPalette.Create(look, accentHex, look.IsLight(windowsIsLight), new RgbColor(accent.R, accent.G, accent.B));
+        return look.IsLight(new UISettings().GetColorValue(UIColorType.Background).R > 127);
     }
 
     public static SolidColorBrush ToBrush(this RgbColor color, byte alpha = 255) =>

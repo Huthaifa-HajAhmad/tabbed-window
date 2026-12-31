@@ -42,10 +42,11 @@ public sealed partial class StripPreview : UserControl
             line.Opacity = 0.25;
         }
 
-        ShowTabs(settings.TabStyle, look, isFloating ? colors with { InactiveTab = colors.Strip } : colors);
+        AccentMark mark = settings.TabStyle.GetAccentMark(settings.AccentColorHex is not null && !SystemColors.IsHighContrast);
+        ShowTabs(settings.TabStyle, mark, look, isFloating ? colors with { InactiveTab = colors.Strip } : colors);
     }
 
-    private void ShowTabs(TabStripStyle style, TabLook look, Colors colors)
+    private void ShowTabs(TabStripStyle style, AccentMark mark, TabLook look, Colors colors)
     {
         double pad = StripOverflowLayout.OuterPaddingDip;
         TabsGrid.Padding = new Thickness(pad, pad, pad, style == TabStripStyle.Connected ? 0 : pad);
@@ -54,7 +55,7 @@ public sealed partial class StripPreview : UserControl
         for (int i = 0; i < s_tabs.Length; i++)
         {
             TabsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = look.MaxTabWidthDips });
-            Border tab = CreateTab(i, style, look, colors);
+            Border tab = CreateTab(i, style, mark, look, colors);
             Grid.SetColumn(tab, i);
             TabsGrid.Children.Add(tab);
         }
@@ -66,15 +67,17 @@ public sealed partial class StripPreview : UserControl
         TabsGrid.Children.Add(add);
     }
 
-    private static Border CreateTab(int index, TabStripStyle style, TabLook look, Colors colors)
+    private static Border CreateTab(int index, TabStripStyle style, AccentMark mark, TabLook look, Colors colors)
     {
         bool isActive = index == 0;
         double radius = look.CornerRadiusDips, bottom = style == TabStripStyle.Connected ? 0 : radius;
         Grid content = CreateTabContent(index, look, isActive ? colors.ActiveText : colors.InactiveText);
-        if (isActive && style == TabStripStyle.Underlined)
+        if (isActive && mark != AccentMark.None)
         {
-            content.Children.Add(new Border { Height = 2.5, CornerRadius = new CornerRadius(1.25), Background = colors.Accent, VerticalAlignment = VerticalAlignment.Bottom });
-            Grid.SetColumnSpan((FrameworkElement)content.Children[^1], 3);
+            Border line = new() { Height = 2.5, CornerRadius = new CornerRadius(1.25), Background = colors.Accent, VerticalAlignment = mark == AccentMark.TopLine ? VerticalAlignment.Top : VerticalAlignment.Bottom };
+            if (mark == AccentMark.ShortBottomLine) { line.Width = 20; }
+            Grid.SetColumnSpan(line, 3);
+            content.Children.Add(line);
         }
 
         return new Border
@@ -131,10 +134,11 @@ public sealed partial class StripPreview : UserControl
         }
 
         StripPalette theme = SystemColors.CreatePalette(look, settings.AccentColorHex);
-        StripPalette palette = theme.ForStyle(settings.TabStyle, look, titleBar: theme.ActiveTab);
+        RgbColor titleBar = SystemColors.GetExampleTitleBar(look, theme);
+        StripPalette palette = theme.ForStyle(settings.TabStyle, look, titleBar);
         return new Colors(
             palette.Strip.ToBrush(GetStripAlpha(settings)), palette.Border.ToBrush(), palette.ActiveTab.ToBrush(),
-            palette.ActiveText.ToBrush(), palette.InactiveText.ToBrush(), palette.Accent.ToBrush(), theme.ActiveTab.ToBrush());
+            palette.ActiveText.ToBrush(), palette.InactiveText.ToBrush(), palette.Accent.ToBrush(), titleBar.ToBrush());
     }
 
     private static byte GetStripAlpha(AppSettings settings) =>

@@ -90,12 +90,12 @@ public sealed class ThemedPopupTests
     });
 
     [Theory]
-    [InlineData(0, false, false, new[] { TrayCommand.GroupWith, TrayCommand.SaveWorkspace, TrayCommand.UngroupAll })]
-    [InlineData(1, false, true, new TrayCommand[0])]
-    [InlineData(1, true, true, new[] { TrayCommand.GroupWith })]
-    public void TrayMenu_TurnsOffWhatCannotWorkNow(int groups, bool isPaused, bool hasAppWindow, TrayCommand[] expectedOff)
+    [InlineData(0, false, false, false, new[] { TrayCommand.GroupWith, TrayCommand.SaveWorkspace, TrayCommand.UngroupAll, TrayCommand.ReopenGroup })]
+    [InlineData(1, false, true, true, new TrayCommand[0])]
+    [InlineData(1, true, true, true, new[] { TrayCommand.GroupWith, TrayCommand.ReopenGroup })]
+    public void TrayMenu_TurnsOffWhatCannotWorkNow(int groups, bool isPaused, bool hasAppWindow, bool canReopen, TrayCommand[] expectedOff)
     {
-        List<MenuEntry> entries = TrayMenu.BuildEntries(new TrayMenuSnapshot(groups, isPaused, []), hasAppWindow);
+        List<MenuEntry> entries = TrayMenu.BuildEntries(new TrayMenuSnapshot(groups, isPaused, []), hasAppWindow, canReopen);
 
         Assert.Equal(expectedOff, entries.Where(e => e is { Id: not 0, IsEnabled: false }).Select(e => (TrayCommand)e.Id));
         Assert.Equal(Enum.GetValues<TrayCommand>().Order(), entries.Where(e => e.Id != 0).Select(e => (TrayCommand)e.Id).Order());

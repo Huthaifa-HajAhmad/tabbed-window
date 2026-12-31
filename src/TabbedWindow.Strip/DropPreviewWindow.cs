@@ -7,15 +7,15 @@ using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Direct2D;
 using Windows.Win32.Graphics.Direct2D.Common;
-using Windows.Win32.Graphics.DirectWrite;
 using Windows.Win32.UI.WindowsAndMessaging;
 using TabbedWindow.Core;
 
 namespace TabbedWindow.Strip;
 
 /// <summary>
-/// Non-activating, click-through ghost strip preview shown while Ctrl+dragging a window
-/// onto another window's top edge. WS_EX_TRANSPARENT lets pointer hit tests pass straight through.
+/// Click-through overlay that shows where a dragged window would land. It stands above the dragged
+/// window, because that window covers the place where the new tab appears.
+/// WS_EX_TRANSPARENT lets pointer hit tests pass straight through.
 /// </summary>
 public sealed unsafe class DropPreviewWindow : IDisposable
 {
@@ -33,18 +33,17 @@ public sealed unsafe class DropPreviewWindow : IDisposable
     private readonly CompositionSurfaceBrush _surfaceBrush;
     private readonly SpriteVisual _contentVisual;
     private readonly StripTheme _theme = new();
-    private IDWriteTextFormat* _textFormat;
-    private uint _cachedDpi;
-    private int _widthPx = 1, _heightPx = 36;
-    private bool _visible;
+    private readonly DropCuePainter _painter;
     private bool _disposed;
 
     public nint Hwnd => _hwnd;
-    public bool IsVisible => _visible;
+    /// <summary>What the overlay shows now. Null means it is hidden.</summary>
+    public DropCue? Current { get; private set; }
 
     public DropPreviewWindow(DispatcherQueueHost host)
     {
         _host = host;
+        _painter = new DropCuePainter(host.DWriteFactory);
         EnsureClassRegistered();
         fixed (char* cls = ClassName)
         fixed (char* title = "Tabbed Window Drop Preview")
@@ -72,36 +71,36 @@ public sealed unsafe class DropPreviewWindow : IDisposable
         catch { Dispose(); throw; }
     }
 
-    public void Show(PixelRect bounds, uint dpi, string label, bool isRefused, nint aboveHwnd)
+    /// <summary>The drag asks for this many times per second, so nothing is drawn again while the cue stays the same.</summary>
+    public void Show(DropCue cue, nint aboveHwnd)
     {
-        if (_disposed) { return; }
+        if (_disposed || cue == Current) { return; }
+        bool wasHidden = Current is null;
+        Current = cue;
         _theme.Refresh();
-        _widthPx = Math.Max(1, bounds.Width);
-        _heightPx = Math.Max(1, bounds.Height);
-        Vector2 size = new(_widthPx, _heightPx);
-        _root.Size = size;
-        _contentVisual.Size = size;
-        CompositionInterop.ResizeSurface(_surface, _widthPx, _heightPx);
-
-        PInvoke.SetWindowPos((HWND)_hwnd, HWND.Null, bounds.Left, bounds.Top, _widthPx, _heightPx,
+        PixelRect area = cue.Area;
+        _root.Size = _contentVisual.Size = new Vector2(area.Width, area.Height);
+        CompositionInterop.ResizeSurface(_surface, area.Width, area.Height);
+        PInvoke.SetWindowPos((HWND)_hwnd, HWND.Null, area.Left, area.Top, area.Width, area.Height,
             SET_WINDOW_POS_FLAGS.SWP_NOACTIVATE | SET_WINDOW_POS_FLAGS.SWP_NOZORDER | SET_WINDOW_POS_FLAGS.SWP_NOOWNERZORDER);
-        if (aboveHwnd != 0) { _ = StripWindowInterop.SetZOrderAbove(_hwnd, aboveHwnd); }
-
-        DrawPreview(label, isRefused, dpi == 0 ? DpiScale.BaselineDpi : dpi);
+        _ = StripWindowInterop.SetZOrderAbove(_hwnd, aboveHwnd);
+        Draw(cue);
+        if (!wasHidden) { return; }
         PInvoke.ShowWindow((HWND)_hwnd, SHOW_WINDOW_CMD.SW_SHOWNOACTIVATE);
-        _visible = true;
-        AnimateOpacity(1f, _theme.AreAnimationsEnabled ? 120 : 0);
+        FadeIn();
     }
 
     public void ApplyVisualOptions(StripVisualOptions options) => _theme.Apply(options);
 
     public void Hide()
     {
-        if (_disposed || !_visible) { return; }
-        _visible = false;
+        if (_disposed || Current is null) { return; }
+        Current = null;
         _root.StopAnimation(nameof(Visual.Opacity));
         _root.Opacity = 0f;
         PInvoke.ShowWindow((HWND)_hwnd, SHOW_WINDOW_CMD.SW_HIDE);
+        // The picture is as big as the window below, so its memory is given back.
+        CompositionInterop.ResizeSurface(_surface, 1, 1);
     }
 
     public void Dispose()
@@ -116,24 +115,15 @@ public sealed unsafe class DropPreviewWindow : IDisposable
         _contentVisual?.Dispose();
         _root?.Dispose();
         _target?.Dispose();
-        if (_textFormat is not null) { _textFormat->Release(); _textFormat = null; }
+        _painter.Dispose();
         if (_hwnd != 0) { PInvoke.DestroyWindow((HWND)_hwnd); }
     }
 
-    private void DrawPreview(string label, bool isRefused, uint dpi)
+    private void Draw(DropCue cue)
     {
-        EnsureFormat(dpi);
-        if (_textFormat is null) { return; }
         nint rawCtx = CompositionInterop.BeginSurfaceDraw(_surface, typeof(ID2D1DeviceContext).GUID, out System.Drawing.Point offset);
         if (rawCtx == 0) { CompositionInterop.EndSurfaceDraw(_surface); return; }
-
         ID2D1DeviceContext* ctx = (ID2D1DeviceContext*)rawCtx;
-        float scale = dpi / (float)DpiScale.BaselineDpi;
-        D2D1_COLOR_F bg = isRefused ? _theme.NoticeBg : StripTheme.ToD2D(_theme.PanelColor);
-        D2D1_COLOR_F border = isRefused ? StripTheme.WarningDot : _theme.AccentColorF;
-        D2D1_COLOR_F fg = isRefused ? _theme.NoticeText : StripTheme.ToD2D(_theme.PanelText);
-        ID2D1SolidColorBrush* bgBrush = null, borderBrush = null, fgBrush = null;
-
         try
         {
             ctx->SetDpi(DpiScale.BaselineDpi, DpiScale.BaselineDpi);
@@ -141,48 +131,22 @@ public sealed unsafe class DropPreviewWindow : IDisposable
             ctx->SetTransform(&t);
             D2D1_COLOR_F clear = new();
             ctx->Clear(&clear);
-            ctx->CreateSolidColorBrush(&bg, null, &bgBrush);
-            ctx->CreateSolidColorBrush(&border, null, &borderBrush);
-            ctx->CreateSolidColorBrush(&fg, null, &fgBrush);
-            if (bgBrush is null || borderBrush is null || fgBrush is null) { return; }
-
-            D2D1_ROUNDED_RECT outer = new() { rect = new() { left = scale, top = scale, right = _widthPx - scale, bottom = _heightPx - scale }, radiusX = 7f * scale, radiusY = 7f * scale };
-            ctx->FillRoundedRectangle(&outer, (ID2D1Brush*)bgBrush);
-            ctx->DrawRoundedRectangle(&outer, (ID2D1Brush*)borderBrush, 2f * scale, null);
-            ctx->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE.D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
-
-            D2D_RECT_F tr = new() { left = 12f * scale, top = 0f, right = Math.Max(12f * scale, _widthPx - (12f * scale)), bottom = _heightPx };
-            fixed (char* pText = label)
-            {
-                ctx->DrawText(pText, (uint)label.Length, _textFormat, &tr, (ID2D1Brush*)fgBrush, D2D1_DRAW_TEXT_OPTIONS.D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL);
-            }
+            _painter.Draw(ctx, cue, _theme);
         }
         finally
         {
-            if (fgBrush is not null) { fgBrush->Release(); }
-            if (borderBrush is not null) { borderBrush->Release(); }
-            if (bgBrush is not null) { bgBrush->Release(); }
             ctx->Release();
             CompositionInterop.EndSurfaceDraw(_surface);
         }
     }
 
-    private void AnimateOpacity(float target, int ms)
+    private void FadeIn()
     {
-        if (ms <= 0) { _root.StopAnimation(nameof(Visual.Opacity)); _root.Opacity = target; return; }
-        using ScalarKeyFrameAnimation anim = _host.Compositor.CreateScalarKeyFrameAnimation();
-        anim.InsertKeyFrame(1f, target);
-        anim.Duration = TimeSpan.FromMilliseconds(ms);
-        _root.StartAnimation(nameof(Visual.Opacity), anim);
-    }
-
-    private void EnsureFormat(uint dpi)
-    {
-        if (_cachedDpi == dpi && _textFormat is not null) { return; }
-        if (_textFormat is not null) { _textFormat->Release(); _textFormat = null; }
-        float scale = dpi / (float)DpiScale.BaselineDpi;
-        _textFormat = StripTextFormats.Create(_host.DWriteFactory, "Segoe UI Variable Text", 13f * scale, DWRITE_FONT_WEIGHT.DWRITE_FONT_WEIGHT_SEMI_BOLD, isTitle: true);
-        _cachedDpi = dpi;
+        if (!_theme.AreAnimationsEnabled) { _root.Opacity = 1f; return; }
+        using ScalarKeyFrameAnimation fade = _host.Compositor.CreateScalarKeyFrameAnimation();
+        fade.InsertKeyFrame(1f, 1f);
+        fade.Duration = TimeSpan.FromMilliseconds(120);
+        _root.StartAnimation(nameof(Visual.Opacity), fade);
     }
 
     private static void EnsureClassRegistered()

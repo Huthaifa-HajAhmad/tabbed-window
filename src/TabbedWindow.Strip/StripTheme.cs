@@ -23,11 +23,12 @@ internal sealed unsafe class StripTheme
     public StripPalette Palette { get; private set; } = StripPalette.Create(new TabLook(), null, isLight: true, windowsAccent: null);
     /// <summary>The theme colors adjusted for the tab style. Popups use <see cref="Palette"/> instead.</summary>
     public StripPalette StripColors { get; private set; } = StripPalette.Create(new TabLook(), null, isLight: true, windowsAccent: null);
-    /// <summary>Real title bar color of the active window, once it is known. Only the Blended style uses it.</summary>
+    /// <summary>Real title bar color of the active window, once it is known. Only the theme Classic uses it.</summary>
     public RgbColor? TitleBarColor { get; set; }
-    /// <summary>True for popups that open directly on the strip. In the Blended style they use the strip's colors too.</summary>
+    /// <summary>True for popups that open directly on the strip. They continue the title bar color when the strip does.</summary>
     public bool MatchesStrip { get; init; }
-    private StripPalette Panel => MatchesStrip && TabStyle == TabStripStyle.Blended ? StripColors : Palette;
+    private StripPalette Panel { get; set; } = StripPalette.Create(new TabLook(), null, isLight: true, windowsAccent: null);
+    public AccentMark AccentMark => TabStyle.GetAccentMark(Options.AccentColorHex is not null && !IsHighContrast);
     public TabStripStyle TabStyle => Options.TabStyle;
     public TabLook Look => Options.Look;
 
@@ -94,7 +95,10 @@ internal sealed unsafe class StripTheme
         }
 
         Palette = StripPalette.Create(Look, Options.AccentColorHex, IsLight, ReadWindowsAccent());
-        StripColors = Palette.ForStyle(TabStyle, Look, TitleBarColor ?? StripPalette.GetDefaultTitleBar(IsLight));
+        RgbColor titleBar = TitleBarColor ?? StripPalette.GetDefaultTitleBar(IsLight);
+        StripColors = Palette.ForStyle(TabStyle, Look, titleBar);
+        // Popups do not use the accent-colored tab of the Filled style as their background.
+        Panel = MatchesStrip && (Look.FollowsTitleBar || TabStyle == TabStripStyle.Blended) ? Palette.ForStyle(TabStripStyle.Blended, Look, titleBar) : Palette;
     }
 
     public bool HasGlass => TabStyle.HasOwnBackground() && !IsHighContrast && IsTransparencyEnabled;
@@ -119,6 +123,9 @@ internal sealed unsafe class StripTheme
     public Color HoverPillFill => IsHighContrast ? _hcHighlight : ToColor(StripColors.ActiveTab, 140);
 
     public Color AccentBorder => IsHighContrast ? _hcHighlight : ToColor(StripColors.Accent);
+
+    /// <summary>Text on a surface that is filled with <see cref="AccentBorder"/>.</summary>
+    public Color AccentText => IsHighContrast ? _hcHighlightText : ToColor(StripColors.Accent.GetReadableText());
 
     public Color PanelColor => IsHighContrast ? _hcWindow : ToColor(Panel.ActiveTab);
     public Color PanelText => IsHighContrast ? _hcWindowText : ToColor(Panel.ActiveText);

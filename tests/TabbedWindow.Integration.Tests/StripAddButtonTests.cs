@@ -72,7 +72,6 @@ public sealed class StripAddButtonTests
 
     [Theory]
     [InlineData('a', GroupAction.AddWindow)]
-    [InlineData('s', GroupAction.ShowAllTabs)]
     [InlineData('u', GroupAction.Ungroup)]
     [InlineData('c', GroupAction.OpenAppearance)]
     public void RightClickOnEmptySpace_OpensTheGroupMenu(char key, GroupAction expected) => RunOnSta(() =>
@@ -100,7 +99,7 @@ public sealed class StripAddButtonTests
         strip.GroupActionRequested += (action, _) => actions.Add(action);
         strip.MaximizeToggleRequested += () => actions.Add(GroupAction.ToggleMaximize);
 
-        Task keyboard = PressInMenu('s', Escape);
+        Task keyboard = PressInMenu('x', Escape);
         Send(strip, RightUp, 760, 15);
         keyboard.GetAwaiter().GetResult();
 
